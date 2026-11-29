@@ -699,25 +699,29 @@ def email_login():
         session['expires_at'] = int(datetime.datetime.now().timestamp()+int(1000*60*60*24*365*100))
         session['authsource'] = 'self'
         session['is_admin'] = User.is_admin(user)
-        # Also issue a JWT and hand off to the client for API calls
-        try:
-            user_id = user.get('id') if isinstance(user, dict) else None
-            token = create_jwt(
-                session.get('email'),
-                user_id,
-                name=session.get('username') or session.get('email'),  # or use user.get('firstname') if available
-                authsource=session.get('authsource'),
-                expires_at=session.get('expires_at'),
-                picture=session.get('picture'),
-            )
-        except Exception:
-            token = ''
-        target = session.get('wants_url') or '/profile'
-        return _jwt_handoff_redirect(token, target)
+        return _password_login_redirect(user)
 
     log_request_details('User failed login '+email)
     error = get_translation('User_does_not_exist_or_wrong_password')
     return render_template('competitionLogin.html', reference_data=competitionsEngine.reference_data, email=email, error=error)
+
+
+# Issue a JWT for an email/password user already in the session and hand off to the client
+def _password_login_redirect(user):
+    try:
+        user_id = user.get('id') if isinstance(user, dict) else None
+        token = create_jwt(
+            session.get('email'),
+            user_id,
+            name=session.get('username') or session.get('email'),
+            authsource=session.get('authsource'),
+            expires_at=session.get('expires_at'),
+            picture=session.get('picture'),
+        )
+    except Exception:
+        token = ''
+    target = session.get('wants_url') or '/profile'
+    return _jwt_handoff_redirect(token, target)
 
 
 
@@ -751,6 +755,9 @@ def forgot_password():
 @limiter.limit("20 per minute")
 def change_password():
     result = email_login_service.change_password(request.form.get('password'), request.form.get('password2'))
+    if result.get('success'):
+        log_request_details('user set password and logged in: '+session.get('email', ''))
+        return _password_login_redirect(result['user'])
     return render_template(result['template'], **result['context'])
     
 

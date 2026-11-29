@@ -634,14 +634,13 @@ def api_change_password():
         from flask_bcrypt import Bcrypt
         email_login_service_api.bcrypt = Bcrypt()
     service_result = email_login_service_api.change_password(password, password2)
-    template = service_result.get('template')
-    ctx = service_result.get('context', {})
-    if template == 'competitionLogin.html':
+    if service_result.get('success'):
         return jsonify({
             'success': True,
             'stage': 'change_password',
-            'message': ctx.get('error'),  # service uses error slot for info message
+            'message': service_result.get('message'),
         })
+    ctx = service_result.get('context', {})
     return jsonify({
         'success': False,
         'stage': 'change_password',

@@ -5,6 +5,7 @@ import os
 
 from flask import render_template, url_for, session, request
 from itsdangerous import URLSafeTimedSerializer
+from src.User import User
 
 
 class EmailLoginService:
@@ -180,13 +181,19 @@ class EmailLoginService:
 
         hashed = self.bcrypt.generate_password_hash(password).decode('utf-8')
         self.ce.user_authenticated(email, hashed)
+
+        # The session was established when the emailed token was confirmed, so
+        # the user stays logged in instead of having to re-enter credentials.
+        session['username'] = user.get('email')
+        session['email'] = user.get('email')
+        session['picture'] = '/public/images/favicon.png'
+        session['expires_at'] = int(datetime.datetime.now().timestamp()+int(1000*60*60*24*365*100))
+        session['authsource'] = 'self'
+        session['is_admin'] = User.is_admin(user)
         return {
-            'template': 'competitionLogin.html',
-            'context': {
-                'reference_data': self.ce.reference_data,
-                'error': self._get_translation('Please_login_again_with_your_new_password'),
-                'email': email
-            }
+            'success': True,
+            'user': user,
+            'message': 'Password set'
         }
 
     def confirm_email(self, type, token):

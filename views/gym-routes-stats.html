@@ -7,15 +7,49 @@
 {% block secondarycontent %}
 
 
-<!-- Route set selector (reuse discs dropdown for consistency) -->
+<style>
+    #stats-controls-wrapper { margin-top:.5rem; }
+    .sector-chips { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.5rem;  margin-bottom:.75rem; }
+    .sector-chip { display:inline-flex; align-items:center; gap:.4rem; border:1px solid #ced4da; background:#fff; color:#333;
+        border-radius:999px; padding:.2rem .7rem; font-size:.85rem; cursor:pointer; line-height:1.4; }
+    .sector-chip:hover { border-color:#6c757d; }
+    .sector-chip.active { border-color:#212529; background:#212529; color:#fff; }
+    .sector-chip .chip-count { opacity:.7; font-size:.78rem; }
+    .sector-matrix-scroll { overflow-x:auto; }
+    .sector-matrix { display:grid; align-items:stretch; font-size:.85rem; width:fit-content; margin:0 auto; }
+    .sector-matrix > div { padding:2px 4px; min-height:38px; display:flex; align-items:center; justify-content:center; border-bottom:1px solid #f0f0f0; }
+    .sector-matrix .sm-corner, .sector-matrix .sm-sector-head, .sector-matrix .sm-total-head { font-weight:600; color:#555; align-items:flex-end; border-bottom:2px solid #dee2e6; }
+    .sector-matrix .sm-sector-head span { text-align:center; line-height:1.15; font-size:.8rem; overflow-wrap:anywhere; padding-bottom:4px; }
+    .sector-matrix .sm-grade { justify-content:flex-start; font-weight:600; border-left:4px solid; padding:2px 10px 2px 8px; position:sticky; left:0; background:#fff; z-index:1; }
+    .sector-matrix .sm-corner { position:sticky; left:0; background:#fff; z-index:1; }
+    .sector-matrix .sm-total, .sector-matrix .sm-total-head { color:#555; font-weight:600; }
+    .sector-matrix .sm-foot { border-bottom:none; border-top:2px solid #dee2e6; background:#f8f9fa; border-left-color:transparent; }
+    .sector-matrix .sm-dot { border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; box-shadow:0 0 0 1px rgba(0,0,0,.06); }
+    @media (max-width: 576px) {
+        /* vertical sector names keep columns narrow on phones */
+        .sector-matrix .sm-sector-head span { writing-mode:vertical-rl; transform:rotate(180deg); max-height:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 0 4px; }
+    }
+</style>
+
+{% if not gym.get('sector_layouts') %}
+<div class="container-fluid">
+    <div class="alert alert-light d-flex align-items-center py-2 mt-2 mb-0" role="alert">
+        <i class="bi bi-info-circle me-2"></i>
+        <span><span data-translate-key="sector_stats_hint">{{ reference_data['current_language'].sector_stats_hint | default('These statistics look better with sectors defined.') }}</span>
+            {% if user_can_edit_gym %}
+            <a href="/gyms/{{gymid}}/sectors" class="alert-link" data-translate-key="sector_start">Start defining sectors</a>
+            {% else %}
+            <span data-translate-key="sector_ask_admin">Ask a gym admin to add them.</span>
+            {% endif %}</span>
+    </div>
+</div>
+{% endif %}
+
 <div class="container-fluid mb-2" id="stats-controls-wrapper">
     <div id="stats-controls" class="disc-controls-block">
         <div class="controls-responsive">
-            <div class="ctl dropdown-ctl mb-2">
-                <select id="routes-select" class="form-select form-select-sm uniform-ctl"></select>
-            </div>
+            <div id="sector-chips" class="sector-chips" style="display:none;"></div>
             <div id="grade-distribution-chart" style="width:100%;"></div>
-            <div id="grade-band-summary" class="mt-3"></div>
             <script>
             (function() {
                 const el = document.getElementById('grade-distribution-chart');
@@ -30,9 +64,41 @@
                 }
                 const gymId = gymIdFromUrl ;
                 const routesId = routesIdFromUrl;
+                const LABEL_ALL = {{ reference_data['current_language'].all | tojson }};
+                const LABEL_OTHER = {{ reference_data['current_language'].other | tojson }};
+                const OTHER_SECTOR_KEY = '__other__';
                 // Ordered grades from backend (fallback hardcoded if missing)
                 let orderedGrades = ['?','4a','4b','4c','5a','5a+','5b','5b+','5c','5c+','6a','6a+','6b','6b+','6c','6c+','7a','7a+','7b','7b+','7c','7c+','8a','8a+','8b','8b+','8c','8c+','9a','9a+','9b','9b+','9c'];
-                const gradeCounts = Object.fromEntries(orderedGrades.map(g=>[g,0]));
+
+                // Use a smooth five-stop scale so adjacent grades remain distinct.
+                const gradientStops = ['#35b779', '#f6c445', '#e63946', '#5e2a84', '#000000'];
+                function interpolateColor(start, end, amount){
+                    const startRgb = start.match(/[\da-f]{2}/gi).map(value => parseInt(value, 16));
+                    const endRgb = end.match(/[\da-f]{2}/gi).map(value => parseInt(value, 16));
+                    const channels = startRgb.map((value, index) => Math.round(value + (endRgb[index] - value) * amount));
+                    return `#${channels.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+                }
+                function gradeColor(grade){
+                    const gradeIndex = Math.max(0, orderedGrades.indexOf(grade));
+                    const position = gradeIndex / Math.max(1, orderedGrades.length - 1);
+                    const stopPosition = position * (gradientStops.length - 1);
+                    const lowerStop = Math.floor(stopPosition);
+                    const upperStop = Math.min(gradientStops.length - 1, lowerStop + 1);
+                    return interpolateColor(gradientStops[lowerStop], gradientStops[upperStop], stopPosition - lowerStop);
+                }
+
+                function inkFor(hex){
+                    const [r, g, b] = hex.match(/[\da-f]{2}/gi).map(v => parseInt(v, 16));
+                    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#333' : '#fff';
+                }
+                function escapeHtml(str){
+                    return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                }
+
+                // sectors: [{key, name, counts: {grade: n}, total}]
+                let sectors = [];
+                let ungroupedCounts = null;
+                const selected = new Set();
 
                 async function fetchGymInfo(){
                     if(!gymId) return;
@@ -51,124 +117,147 @@
                     } catch(e){ console.warn('Failed to fetch gym info', e); }
                 }
 
-                async function populateRoutesDropdown(){
-                    const selectEl = document.getElementById('routes-select');
-                    if(!selectEl || !gymId) return;
-                    selectEl.innerHTML = '<option>Loading...</option>';
-                    try {
-                        const resp = await apiFetch(`/api1/gym/${gymId}/routes/list`);
-                        const list = await resp.json().catch(()=>[]);
-                        if(!Array.isArray(list) || list.length===0){
-                            selectEl.innerHTML = '<option>No route sets</option>';
-                            selectEl.disabled = true;
-                            return;
-                        }
-                        const opts = list.map(item => {
-                            const name = (item.name && item.name.trim()) ? item.name : ("Route Set " + item.id.substring(0,6));
-                            const sel = item.id === routesId ? ' selected' : '';
-                            return `<option value="${item.id}"${sel}>${name}</option>`;
-                        }).join('');
-                        selectEl.innerHTML = opts;
-                        selectEl.onchange = function(){
-                            const target = this.value;
-                            if(target){ window.location.href = `/gyms/${gymId}/${target}/stats`; }
-                        };
-                    } catch(e){
-                        console.warn('Failed to load routes list', e);
-                        selectEl.innerHTML = '<option>Error loading</option>';
-                    }
+                function emptyCounts(){ return Object.fromEntries(orderedGrades.map(g => [g, 0])); }
+
+                function buildSectors(routesArr, layout){
+                    // Same order as the sectors page: breaks split rows, and rtl layouts reverse each row.
+                    const rows = [[]];
+                    (layout && Array.isArray(layout.sectors) ? layout.sectors : []).forEach(s => {
+                        if(!s) return;
+                        if(s.type === 'break') rows.push([]);
+                        else rows[rows.length - 1].push(s);
+                    });
+                    const rtl = layout && layout.direction === 'rtl';
+                    const layoutSectors = rows.flatMap(row => rtl ? row.reverse() : row);
+                    const lineToKey = {};
+                    sectors = layoutSectors.map(s => {
+                        (s.lines || []).forEach(line => { lineToKey[String(line).trim()] = s.id; });
+                        return { key: s.id, name: s.name, counts: emptyCounts(), total: 0 };
+                    });
+                    const other = { key: OTHER_SECTOR_KEY, name: LABEL_OTHER, counts: emptyCounts(), total: 0 };
+                    const byKey = Object.fromEntries(sectors.map(s => [s.key, s]));
+                    ungroupedCounts = emptyCounts();
+                    routesArr.forEach(r => {
+                        if(!r || !r.grade || ungroupedCounts[r.grade] === undefined) return;
+                        ungroupedCounts[r.grade]++;
+                        const sector = byKey[lineToKey[String(r.line ?? '').trim()]] || other;
+                        sector.counts[r.grade]++;
+                        sector.total++;
+                    });
+                    if(sectors.length && other.total > 0){ sectors.push(other); }
                 }
+
+                function visibleSectors(){
+                    return selected.size ? sectors.filter(s => selected.has(s.key)) : sectors;
+                }
+
+                function visibleCounts(){
+                    if(!sectors.length) return ungroupedCounts;
+                    const counts = emptyCounts();
+                    visibleSectors().forEach(s => orderedGrades.forEach(g => { counts[g] += s.counts[g]; }));
+                    return counts;
+                }
+
+                function renderChips(){
+                    const chipsEl = document.getElementById('sector-chips');
+                    if(!chipsEl) return;
+                    if(!sectors.length){ chipsEl.style.display = 'none'; return; }
+                    const allTotal = sectors.reduce((a, s) => a + s.total, 0);
+                    const chip = (key, label, count, active) =>
+                        `<button type="button" class="sector-chip${active ? ' active' : ''}" data-key="${escapeHtml(key)}" aria-pressed="${active}">` +
+                        `<span>${escapeHtml(label)}</span><span class="chip-count">${count}</span></button>`;
+                    chipsEl.innerHTML = chip('', LABEL_ALL, allTotal, selected.size === 0) +
+                        sectors.map(s => chip(s.key, s.name, s.total, selected.has(s.key))).join('');
+                    chipsEl.style.display = '';
+                }
+
+                function gradeRange(counts){
+                    const firstIdx = orderedGrades.findIndex(g => counts[g] > 0);
+                    if(firstIdx === -1) return orderedGrades.slice();
+                    const lastIdx = orderedGrades.length - 1 - orderedGrades.slice().reverse().findIndex(g => counts[g] > 0);
+                    return orderedGrades.slice(firstIdx, lastIdx + 1);
+                }
+
+                // Grade x sector bubble matrix (grades as rows, they usually outnumber sectors): circle area = route count,
+                // fill = grade color. Gyms without sectors get a single "All" column.
+                function renderMatrix(){
+                    const counts = visibleCounts();
+                    const grades = gradeRange(counts);
+                    const shown = sectors.length ? visibleSectors() : [{ key: '', name: LABEL_ALL, counts: ungroupedCounts }];
+                    const withTotal = shown.length > 1;
+                    const maxCount = Math.max(1, ...shown.flatMap(s => grades.map(g => s.counts[g])));
+                    // shrink bubbles so the sector columns fit the screen width when possible
+                    const totalW = withTotal ? 36 : 0;
+                    const fitW = Math.floor(((el.clientWidth || 360) - 52 - totalW) / shown.length);
+                    const maxD = Math.max(20, Math.min(32, fitW - 4)), minD = Math.min(12, maxD);
+                    const size = n => Math.round(Math.max(minD, maxD * Math.sqrt(n / maxCount)));
+                    const cols = `max-content repeat(${shown.length}, minmax(${maxD + 4}px, 110px))${withTotal ? ` ${totalW}px` : ''}`;
+                    const head = `<div class="sm-corner"></div>` +
+                        shown.map(s => `<div class="sm-sector-head" title="${escapeHtml(s.name)}"><span>${escapeHtml(s.name)}</span></div>`).join('') +
+                        (withTotal ? `<div class="sm-total-head">&Sigma;</div>` : '');
+                    const body = grades.map(g => {
+                        const color = gradeColor(g);
+                        const cells = shown.map(s => {
+                            const n = s.counts[g];
+                            if(!n) return `<div class="sm-cell"></div>`;
+                            const d = size(n);
+                            return `<div class="sm-cell"><span class="sm-dot" title="${escapeHtml(`${s.name} · ${g}: ${n}`)}" ` +
+                                `style="width:${d}px;height:${d}px;background:${color};color:${inkFor(color)}">${n}</span></div>`;
+                        }).join('');
+                        return `<div class="sm-grade" style="border-left-color:${color}">${escapeHtml(g)}</div>${cells}` +
+                            (withTotal ? `<div class="sm-total">${counts[g] || ''}</div>` : '');
+                    }).join('');
+                    const sectorTotal = s => grades.reduce((a, g) => a + s.counts[g], 0);
+                    const totals = `<div class="sm-grade sm-foot">&Sigma;</div>` +
+                        shown.map(s => `<div class="sm-total sm-foot">${sectorTotal(s)}</div>`).join('') +
+                        (withTotal ? `<div class="sm-total sm-foot">${grades.reduce((a, g) => a + counts[g], 0)}</div>` : '');
+                    el.innerHTML = `<div class="sector-matrix-scroll"><div class="sector-matrix" style="grid-template-columns:${cols}">${head}${body}${totals}</div></div>`;
+                }
+
+                function renderAll(){
+                    renderChips();
+                    renderMatrix();
+                }
+
+                document.getElementById('sector-chips').addEventListener('click', function(e){
+                    const btn = e.target.closest('.sector-chip');
+                    if(!btn) return;
+                    const key = btn.dataset.key;
+                    if(!key){ selected.clear(); }
+                    else if(selected.has(key)){ selected.delete(key); }
+                    else { selected.add(key); }
+                    if(selected.size === sectors.length){ selected.clear(); }
+                    renderAll();
+                });
 
                 async function loadRoutesAndRender(){
-                    try {
-                        const resp = await apiFetch(`/api1/gym/${gymId}/routes/${routesId}`);
-                        const data = await resp.json().catch(()=>({}));
-                        const routesArr = ((data && data.routes) ? data.routes : []).filter(r => r && !r.removed);
-                        routesArr.forEach(r => { if(r && r.grade && gradeCounts[r.grade] !== undefined){ gradeCounts[r.grade]++; } });
-                    } catch(err){ console.warn('Failed to fetch routes', err); }
-
-                    // Determine contiguous grade range between lowest and highest grade with >0 routes
-                    let firstIdx = -1, lastIdx = -1;
-                    for (let i = 0; i < orderedGrades.length; i++) {
-                        const g = orderedGrades[i];
-                        if ((gradeCounts[g] ?? 0) > 0) { firstIdx = i; break; }
-                    }
-                    for (let i = orderedGrades.length - 1; i >= 0; i--) {
-                        const g = orderedGrades[i];
-                        if ((gradeCounts[g] ?? 0) > 0) { lastIdx = i; break; }
-                    }
-                    let categories;
-                    if (firstIdx === -1 || lastIdx === -1) {
-                        categories = orderedGrades.slice();
-                    } else {
-                        categories = orderedGrades.slice(firstIdx, lastIdx + 1);
-                    }
-                    const seriesData = categories.map(g => (gradeCounts[g] ?? 0));
-
-                    // Use a smooth five-stop scale so adjacent grades remain distinct.
-                    const gradientStops = ['#35b779', '#f6c445', '#e63946', '#5e2a84', '#000000'];
-                    function interpolateColor(start, end, amount){
-                        const startRgb = start.match(/[\da-f]{2}/gi).map(value => parseInt(value, 16));
-                        const endRgb = end.match(/[\da-f]{2}/gi).map(value => parseInt(value, 16));
-                        const channels = startRgb.map((value, index) => Math.round(value + (endRgb[index] - value) * amount));
-                        return `#${channels.map(value => value.toString(16).padStart(2, '0')).join('')}`;
-                    }
-                    function gradeColor(grade){
-                        const gradeIndex = Math.max(0, orderedGrades.indexOf(grade));
-                        const position = gradeIndex / Math.max(1, orderedGrades.length - 1);
-                        const stopPosition = position * (gradientStops.length - 1);
-                        const lowerStop = Math.floor(stopPosition);
-                        const upperStop = Math.min(gradientStops.length - 1, lowerStop + 1);
-                        return interpolateColor(gradientStops[lowerStop], gradientStops[upperStop], stopPosition - lowerStop);
-                    }
-                    const barColors = categories.map(gradeColor);
-
-                    const options = {
-                        chart: { type: 'bar', height: 420, toolbar: { show: false } },
-                        series: [{ name: 'Routes', data: seriesData }],
-                        xaxis: { categories: categories, title: { text: ' ' }, labels: { rotate: -45 } },
-                        yaxis: { title: { text: ' ' }, min: 0 },
-                        plotOptions: { bar: { borderRadius: 4, columnWidth: '55%', distributed: true } },
-                        dataLabels: { 
-                            enabled: true,
-                            formatter: function(val){ return val === 0 ? '0' : val; },
-                            style: { fontSize: '12px', colors: ['#555'] }
-                        },
-                        tooltip: { y: { formatter: v => `${v} route${v===1?'':'s'}` } },
-                        theme: { mode: 'light' },
-                        legend: { show: false },
-                        colors: barColors,
-                        noData: { text: 'No routes available' }
-                    };
-
-                    const chart = new ApexCharts(el, options);
-                    chart.render();
-
-                    // Difficulty band summary counts
-                    const bands = {
-                        very_easy: { grades: ['?','4a','4b','4c'] },
-                        easy: { grades: ['5a','5a+','5b','5b+','5c'] },
-                        medium: { grades: ['5c+','6a','6a+','6b'] },
-                        pretty_hard: { grades: ['6b+','6c','6c+','7a'] },
-                        hard: { grades: ['7a+','7b','7b+','7c','7c+','8a','8a+','8b','8b+','8c','8c+','9a','9a+','9b','9b+','9c'] }
-                    };
-                    const sumGrades = list => list.reduce((acc,g)=> acc + (gradeCounts[g]||0),0);
-                    const summaryData = Object.values(bands).map(b => ({ label: b.grades.join(', '), count: sumGrades(b.grades), color: gradeColor(b.grades[Math.floor(b.grades.length / 2)]) }));
-                    const totalRoutes = summaryData.reduce((a,b)=> a + b.count, 0);
-                    const summaryEl = document.getElementById('grade-band-summary');
-                    if(summaryEl){
-                        const rows = summaryData.map(d=> `<tr><td><span style=\"display:inline-block;width:14px;height:14px;background:${d.color};border-radius:2px;margin-right:6px\"></span>${d.label}</td><td class=\"text-end fw-semibold\">${d.count}</td></tr>`).join('');
-                        summaryEl.innerHTML = `<div class=\"table-responsive\"><table class=\"table table-sm align-middle mb-0\"><thead><tr><th>Grades</th><th class=\"text-end\">Routes</th></tr></thead><tbody>${rows}<tr class=\"table-light\"><td><strong>Total</strong></td><td class=\"text-end fw-bold\">${totalRoutes}</td></tr></tbody></table></div>`;
-                    }
+                    const routesReq = apiFetch(`/api1/gym/${gymId}/routes/${routesId}`)
+                        .then(resp => resp.json())
+                        .then(data => ((data && data.routes) ? data.routes : []).filter(r => r && !r.removed))
+                        .catch(err => { console.warn('Failed to fetch routes', err); return []; });
+                    const sectorsReq = apiFetch(`/api1/gym/${gymId}/sectors`)
+                        .then(resp => resp.ok ? resp.json() : null)
+                        .then(data => data && data.active)
+                        .catch(err => { console.warn('Failed to fetch sectors', err); return null; });
+                    const [routesArr, layout] = await Promise.all([routesReq, sectorsReq]);
+                    buildSectors(routesArr, layout);
+                    renderAll();
                 }
 
+                let resizeTimer = null, lastWidth = el.clientWidth;
+                window.addEventListener('resize', function(){
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(function(){
+                        if(ungroupedCounts && el.clientWidth !== lastWidth){ lastWidth = el.clientWidth; renderMatrix(); }
+                    }, 150);
+                });
+
                 fetchGymInfo();
-                populateRoutesDropdown();
                 loadRoutesAndRender();
-                    })();
-                </script>
-            </div>
+            })();
+            </script>
         </div>
     </div>
+</div>
 
 {% endblock %}
