@@ -206,7 +206,23 @@ def _jwt_handoff_redirect(token: str, target: str) -> Response:
         .replace('__TOKEN_PLACEHOLDER__', json.dumps(token))
         .replace('__TARGET_PLACEHOLDER__', target)
     )
-    return Response(html, mimetype='text/html')
+    response = Response(html, mimetype='text/html')
+    # Remember the sign-in method (survives logout) so the login page can remind the user
+    authsource = session.get('authsource')
+    if token and authsource in LAST_LOGIN_METHODS:
+        response.set_cookie(
+            LAST_LOGIN_COOKIE,
+            authsource,
+            max_age=60 * 60 * 24 * 365 * 2,
+            httponly=True,
+            samesite='Lax',
+            secure=request.is_secure,
+        )
+    return response
+
+
+LAST_LOGIN_COOKIE = 'skala3ma_last_login'
+LAST_LOGIN_METHODS = ('google', 'self', 'facebook')
 
 # --- Session persistence/cookie settings (fix Android Chrome expiry) ---
 # Ensure sessions are treated as permanent and cookies survive browser restarts.

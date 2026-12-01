@@ -3,6 +3,29 @@
 
 {% extends "skala3ma-layout.html" %}
 
+{% macro google_button() %}
+    <div class="text-center">
+        <a href="/google"><img id="googlelogin" src="/public/images/googlelogin.jpeg" height="40" alt="Google"></a>
+    </div>
+{% endmacro %}
+
+{% macro email_form(email) %}
+    <form action="/email_login" method="POST">
+        <div class="form-floating">
+            <input type="email" class="form-control mb-2" name="email" id="email" placeholder="Email" value="{{ email or '' }}" required>
+            <label for="email"><span data-translate-key="email">Email</span></label>
+        </div>
+        <div class="form-floating">
+            <input type="password" class="form-control mb-2" name="password" id="password" placeholder="Password" value="" required>
+            <label for="password"><span data-translate-key="password">Password</span></label>
+        </div>
+        <button class="w-100 btn btn-lg btn-primary" type="submit"><span data-translate-key="login">Login</span></button>
+        <p class="text-center mt-3"><span data-translate-key="not_registered">Not registered?</span>
+            <a href="{{ url_for('register_with_email') }}"><span data-translate-key="register_now">Register now</span></a></p>
+        <p class="text-center mt-3"><a href="{{ url_for('forgot_password') }}"><span data-translate-key="forgot_password">Forgot password?</span></a></p>
+    </form>
+{% endmacro %}
+
 {% block topcontent %}
 
 {% endblock %}
@@ -30,64 +53,49 @@
 {% else %}
 
 
+{% set last_login = request.cookies.get('skala3ma_last_login') %}
+{% set last_login = last_login if last_login in ['google', 'self', 'facebook'] else none %}
+{# Keep the email form open when the user just submitted it (error or prefilled email) #}
+{% set collapse_email = last_login == 'google' and not error and not email %}
 
 
-<div >
-	<br><br>
-
-    <!-- create a login form with email and password fields and a button called login and 
-    two links on the bottom one to register and another to forget password -->
-
-
-
+<div>
+    <br><br>
     <div class="row">
         <div class="col-md-4"></div>
         <div class="col-md-4">
             <main class="form-signin w-100 m-auto">
-                <form  action="/email_login" method="POST" >
-                    <h1 class="h3 mb-3 fw-normal text-center"></h1>
 
-                    {% if error  %}
-                        <div class="alert alert-warning" role="alert">
-                            {{ error }}
-                        </div>
-                    {% endif %}
-                    <div class="form-floating">
-                        <input type="email" class="form-control mb-2" name="email" id="email" placeholder="Email" value="" required>
-                        <label for="email">{{reference_data['current_language'].email}}</label>
+                {% if error %}
+                    <div class="alert alert-warning" role="alert">{{ error }}</div>
+                {% endif %}
+
+                {% if last_login == 'google' %}
+                    {{ google_button() }}
+                    <p class="text-center mt-3">
+                        <a href="#" id="show-other-login" class="{{ 'd-none' if not collapse_email }}"
+                           onclick="document.getElementById('other-login').classList.remove('d-none'); this.classList.add('d-none'); return false;">
+                            <span data-translate-key="login_with_different_method">Sign in with a different method</span></a>
+                    </p>
+                    <div id="other-login" class="{{ 'd-none' if collapse_email }}">
+                        <p class="text-center text-muted"><span data-translate-key="or_login_with_email">Or sign in with email and password</span></p>
+                        {{ email_form(email) }}
                     </div>
-                    <div class="form-floating">
-                        <input type="password" class="form-control mb-2" name="password" id="password" placeholder="Password" value="" required>
-                        <label for="password">{{reference_data['current_language'].password}}</label>
-                    </div>
-                    <button class="w-100 btn btn-lg btn-primary" type="submit">{{reference_data['current_language'].login}}</button>
-                    <p class="text-center mt-3">{{reference_data['current_language'].not_registered}} 
-                        <a href="{{ url_for('register_with_email') }}">{{reference_data['current_language'].register_now}}</a></p>  
-                     <p class="text-center mt-3"><a href="{{ url_for('forgot_password') }}">{{reference_data['current_language'].forgot_password}}</a></p>
-                </form>
+                {% else %}
+                    {{ email_form(email) }}
+                    <p class="text-center text-muted mt-2"><span data-translate-key="or_login_with_google">Or sign in with Google</span></p>
+                    {{ google_button() }}
+                {% endif %}
+
             </main>
         </div>
         <div class="col-md-4"></div>
     </div>
-
-    <br>
-    <center> 
-	<a href="/google"><img id="googlelogin"
-            src="/public/images/googlelogin.jpeg" height="40"
-            alt="Facebook"></a>
-
-	
-	<!--br><br>
-	<a href="/facebook/"><img id="facebooklogin	"
-            src="/public/images/facebooklogin.png" height="40"
-            alt="Facebook">
-         </a-->
-</center>
-
-	<br><br>
-	<br><br>
+    <br><br>
+    <br><br>
 </div>
 
          {% endif %}
+
 
 {% endblock %}
