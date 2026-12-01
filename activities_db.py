@@ -523,6 +523,28 @@ def get_activities_all_anonymous():
         sql_lock.release()
 
 
+def get_activities_all_for_stats():
+    """Minimal per-activity rows (user_id, date, attempts) for aggregate statistics; not for client output."""
+    try:
+        sql_lock.acquire()
+        db = lite.connect(COMPETITIONS_DB)
+        cursor = db.cursor()
+        cursor.execute(f"SELECT user_id, jsondata FROM {activities_TABLE}")
+        rows = cursor.fetchall()
+        result = []
+        for user_id, jsondata in rows:
+            activity = json.loads(jsondata)
+            result.append({
+                'user_id': user_id,
+                'date': activity.get('date'),
+                'attempts': activity.get('attempts') or [],
+            })
+        return result
+    finally:
+        db.close()
+        sql_lock.release()
+
+
 # this adds a new activity
 def _add_activity(activity_id, user_id, gym_id, routes_id, date, jsondata):
     try:

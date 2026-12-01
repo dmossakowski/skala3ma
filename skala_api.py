@@ -715,23 +715,24 @@ def get_useractivities():
     user = competitionsEngine.get_user_by_email(session['email'])
     activitiesA = activities_db.get_activities(user.id)
 
-    allActivities = activities_db.get_activities_all_anonymous()
-
     activities = {}
     activities['activities'] = activitiesA
 
     avg_stats = []
     user_stats = []
     user_activities_stats = calculate_activities_stats(activitiesA)
-    all_activities_stats = calculate_activities_stats(allActivities)
+    all_activities_stats = calculate_activities_stats(activities_db.get_activities_all_for_stats())
 
     combined_dates = sorted(set(user_activities_stats['dates'] + all_activities_stats['dates']), reverse=False)
 
     # Limit the combined_dates list to only the last 26 items
     combined_dates = combined_dates[-25:]
 
-    # Create a dictionary for all_activities_stats for quick lookups
-    all_activities_dict = {date: count for date, count in zip(all_activities_stats['dates'], all_activities_stats['routes_done'])}
+    # Average routes per climber who was active that week (not the total across all climbers)
+    all_activities_dict = {
+        date: round(count / users, 1) if users else 0
+        for date, count, users in zip(all_activities_stats['dates'], all_activities_stats['routes_done'], all_activities_stats['users'])
+    }
 
     # Loop through user_activities_stats and check if the date exists in all_activities_stats
     for date in combined_dates:
@@ -776,10 +777,11 @@ def calculate_activities_stats_per_day(activities):
 
     return stats
 
-# calculates number of activities per day
+# calculates number of routes done per week (Monday start) and distinct active users per week
 def calculate_activities_stats(activities):
     # Initialize a dictionary to store the count of routes done per week
     weekly_stats = defaultdict(int)
+    weekly_users = defaultdict(set)
 
     for activity in activities:
         # Parse the date of the activity
@@ -792,17 +794,19 @@ def calculate_activities_stats(activities):
             logging.warning('activity has no attempts '+str(activity))
         # Increment the count of routes done for that week
         weekly_stats[start_of_week] += len(activity.get('attempts', []))
+        weekly_users[start_of_week].add(activity.get('user_id'))
 
     # Convert the weekly_stats dictionary to a sorted list of tuples
     sorted_weekly_stats = sorted(weekly_stats.items())
 
     # Initialize the result dictionary with dates and routes_done lists
-    result = {'dates': [], 'routes_done': []}
+    result = {'dates': [], 'routes_done': [], 'users': []}
 
     # Populate the result dictionary
     for week_start, count in sorted_weekly_stats:
         result['dates'].append(week_start.strftime('%Y-%m-%d'))
         result['routes_done'].append(count)
+        result['users'].append(len(weekly_users[week_start]))
 
     return result
 
