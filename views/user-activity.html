@@ -505,7 +505,7 @@ function statusIcon(status){
           labels: {
             show: true,
             formatter: function (val) {
-              return val + " oo ";
+              return Number.isInteger(val) ? val : Number(val).toFixed(1);
             }
           }
         },
