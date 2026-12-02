@@ -2261,7 +2261,7 @@ def gym_routes_stats(gym_id, routesid):
                            gymid=gym_id,
                            routesid=routesid,
                            gym=gym,
-                           
+                           user_can_edit_gym=user_can_edit_gym,
                            user=user,
                            reference_data=competitionsEngine.reference_data,
                           

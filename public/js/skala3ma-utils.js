@@ -557,11 +557,44 @@ function replaceTranslations(id='') {
         console.warn('No valid translations found in local storage.');
         return;
     }
+    let hasMissingKey = false;
     document.querySelectorAll('[data-translate-key]').forEach(element => {
         const key = element.getAttribute('data-translate-key');
         const value = translations[key];
-        element.innerHTML = (value !== undefined && value !== null) ? value : key;
-        //console.log(`Translated key: ${key} => ${element.innerHTML}`);
+        if (value !== undefined && value !== null) {
+            element.innerHTML = value;
+        } else {
+            hasMissingKey = true;
+            // Keep the fallback text from the HTML; show the key only when there is none
+            if (!element.textContent.trim()) {
+                element.innerHTML = key;
+            }
+        }
+    });
+    if (hasMissingKey) {
+        refreshTranslationsForMissingKeys();
+    }
+}
+
+// A missing key usually means the cached pack predates a deploy that added it.
+// Refetch at most once per page load, and only if the cache is older than the
+// cooldown, so a key that is genuinely absent on the server can't cause a download loop.
+const MISSING_KEY_REFETCH_COOLDOWN_MS = 10 * 60 * 1000;
+let missingKeyRefetchAttempted = false;
+
+function refreshTranslationsForMissingKeys() {
+    if (missingKeyRefetchAttempted) {
+        return;
+    }
+    const storedTimestamp = localStorage.getItem('translations-timestamp');
+    const storedTime = storedTimestamp ? new Date(storedTimestamp).getTime() : 0;
+    if (Date.now() - storedTime < MISSING_KEY_REFETCH_COOLDOWN_MS) {
+        return;
+    }
+    missingKeyRefetchAttempted = true;
+    const language = localStorage.getItem('translations-language') || 'fr_FR';
+    loadLanguagePack(language, true).catch(error => {
+        console.warn('Refetch for missing translation keys failed:', error);
     });
 }
 

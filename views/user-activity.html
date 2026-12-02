@@ -73,11 +73,19 @@
         .status-icon { width:20px; height:20px; vertical-align:middle;  }
         .status-badge { font-size:.7rem; display:inline-flex; align-items:center; }
         /* Mobile wrap override */
+        .activity-entry { display:contents; }
+        .act-stats { white-space:nowrap; }
         @media (max-width: 700px) {
-          .disagreements-grid { display:flex; flex-wrap:wrap; }
-          .disagreements-grid .head { flex:1 1 140px; min-width:140px; }
-          .disagreements-grid .dis-cell.route-detail { flex:1 1 100%; min-width:100%; }
-          .disagreements-grid .dis-cell:not(.route-detail) { flex:1 1 160px; min-width:140px; }
+          .disagreements-grid { display:flex; flex-direction:column; align-items:stretch; gap:.5rem; }
+          .disagreements-grid .head { display:none; }
+          /* One card per activity: name/date on top, stats + gym stacked in an indented right column */
+          .activity-entry { display:grid; grid-template-columns:1fr auto; column-gap:.75rem; row-gap:.3rem; background:#f1f3f4; padding:.45rem .55rem; border-radius:10px; cursor:pointer; }
+          .activity-entry .dis-cell { background:none; padding:0; border-radius:0; }
+          .activity-entry .route-detail { grid-column:1 / -1; }
+          .activity-entry .act-stats { grid-column:2; justify-self:end; }
+          .activity-entry .act-stats .badge:last-child { margin-right:0; }
+          /* inline-size containment: gym name never widens the column, it wraps to the stats width */
+          .activity-entry .act-gym { grid-column:2; contain:inline-size; text-align:right; font-size:.8rem; opacity:.85; overflow-wrap:anywhere; line-height:1.2; }
         }
     </style>
 
@@ -416,17 +424,20 @@ function addActivityEntry(activity, gridRef){
   const targetGrid = gridRef || document.querySelector('#activities .disagreements-grid');
   if(!targetGrid) return;
   const dateVal = activity.date || '';
+  // Entry wrapper: display:contents on desktop (cells sit in the grid), single card on mobile
+  const entry = document.createElement('div'); entry.className = 'activity-entry';
+  entry.addEventListener('click', ()=> location.href = `/activities/${activity.id}`);
+  targetGrid.appendChild(entry);
   // Details cell (route-detail style for visual prominence)
   const cDetails = document.createElement('div'); cDetails.className='dis-cell route-detail';
-  cDetails.addEventListener('click', ()=> location.href = `/activities/${activity.id}`);
   const flex = document.createElement('div'); flex.className='route-dis-flex';
   const meta = document.createElement('div'); meta.className='route-meta';
   meta.innerHTML = `<div class='route-name'><a href="/activities/${activity.id}">${activity.name || 'Unnamed Activity'}</a></div>
     <div class='route-date'>${dateVal}</div>
     `;
-  flex.appendChild(meta); cDetails.appendChild(flex); targetGrid.appendChild(cDetails);
+  flex.appendChild(meta); cDetails.appendChild(flex); entry.appendChild(cDetails);
   // Attempts/status breakdown cell with badges & icons
-  const cAttempts = document.createElement('div'); cAttempts.className='dis-cell';
+  const cAttempts = document.createElement('div'); cAttempts.className='dis-cell act-stats';
   const counts = {climbed:0, flashed:0, attempted:0};
   (activity.attempts||[]).forEach(at => { if(at && counts.hasOwnProperty(at.status)) counts[at.status]++; });
   const statusesOrder = ['climbed','flashed','attempted'];
@@ -436,9 +447,9 @@ function addActivityEntry(activity, gridRef){
     badge.textContent = ` ${counts[st]} `; // leading space for separation after icon
     cAttempts.appendChild(img); cAttempts.appendChild(badge);
   });
-  cAttempts.addEventListener('click', ()=> location.href = `/activities/${activity.id}`); targetGrid.appendChild(cAttempts);
+  entry.appendChild(cAttempts);
   // Gym cell
-  const cGym = document.createElement('div'); cGym.className='dis-cell'; cGym.textContent = activity.gym_name || ''; cGym.addEventListener('click', ()=> location.href = `/activities/${activity.id}`); targetGrid.appendChild(cGym);
+  const cGym = document.createElement('div'); cGym.className='dis-cell act-gym'; cGym.textContent = activity.gym_name || ''; entry.appendChild(cGym);
 }
 
 // Reuse status icons mapping from activities.html
@@ -494,7 +505,7 @@ function statusIcon(status){
           labels: {
             show: true,
             formatter: function (val) {
-              return val + " oo ";
+              return Number.isInteger(val) ? val : Number(val).toFixed(1);
             }
           }
         },
@@ -541,14 +552,40 @@ function statusIcon(status){
 
         dateChartOptions.series[0].data= stats['routes_done']
         dateChartOptions.series[1].data= stats['routes_avg']
-        dateChartOptions.xaxis.categories= stats['dates']
-        dateChartOptions.xaxis.tickAmount = 5
+        const dates = stats['dates'] || [];
+        const chartEl = document.getElementById("activitiesChart");
+        // Category (bar) x-axes ignore tickAmount, so thin labels manually based on available width
+        let labelStride = 1;
+        const computeStride = () => {
+            const width = chartEl.clientWidth || window.innerWidth;
+            const maxLabels = width < 700 ? 3 : Math.max(2, Math.floor(width / 80));
+            return Math.max(1, Math.ceil(dates.length / maxLabels));
+        };
+        labelStride = computeStride();
+        dateChartOptions.xaxis.categories = dates
         dateChartOptions.xaxis.labels = {
-             'rotate': 0
+            rotate: 0,
+            hideOverlappingLabels: true,
+            formatter: function (val, timestamp, opts) {
+                const i = (opts && typeof opts.i === 'number') ? opts.i : dates.indexOf(val);
+                return (i < 0 || i % labelStride === 0) ? val : '';
+            }
         }
-        
-        var datesChart = new ApexCharts(document.getElementById("activitiesChart"), dateChartOptions);
+        dateChartOptions.tooltip.x = {
+            formatter: (val, opts) => (opts && dates[opts.dataPointIndex]) || val
+        }
+
+        var datesChart = new ApexCharts(chartEl, dateChartOptions);
         datesChart.render();
+
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                const s = computeStride();
+                if (s !== labelStride) { labelStride = s; datesChart.updateOptions({}, true, false); }
+            }, 200);
+        });
     }
 
 
