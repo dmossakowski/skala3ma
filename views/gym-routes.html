@@ -29,37 +29,22 @@
                 <div class="col text-start">  </div>
                 <div class="col">
 
-                    <nav class="navbar navbar-expand-md p-0 ">
-                        <div class="container-fluid ">
-                          <a class="navbar-brand" href="#"> </a>
-                          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTogglerDemo02" aria-controls="navbarTogglerDemo02" aria-expanded="false" aria-label="Toggle navigation">
-                            <span class="navbar-toggler-icon"></span>
-                          </button>
-                          <div class="collapse navbar-collapse justify-content-end" id="navbarTogglerDemo02">
-                            <ul class="navbar-nav  text-nowrap ">
-                             
-                           
-                            
-                              <li class="nav-item">
-                               
-                                <a href="#" id="print-table" alt="{{gym['homepage']}}" class="nav-link active p-1">
-                                    <i class="icon-print"></i> {{ reference_data['current_language'].printable_view }}</a>
-                              </li>
-                              <li class="nav-item">
-                              <a href="/gyms/{{gym['id']}}/{{routes['id']}}/routes_csv" alt="download" class="nav-link active p-1">
-                                <i class="icon-download2"></i> {{ reference_data['current_language'].download_csv }}</a>
-                                </li>
-                              {% if user_can_edit_gym %}
-                              <li class="nav-item">
-                                <a href="/gyms/{{gym['id']}}/{{routes['id']}}/routes-editor" class="btn btn-success btn-sm ms-md-2 my-1">
-                                  <i class="bi bi-pencil-square"></i> {{ reference_data['current_language'].edit }}</a>
-                              </li>
-                              {% endif %}
-                            </ul>
-                           
-                          </div>
-                        </div>
-                      </nav>
+                    <div class="d-flex justify-content-end align-items-center text-nowrap gap-2 py-1">
+                        <a href="#" id="print-table" class="nav-link active p-1"
+                           title="{{ reference_data['current_language'].printable_view }}"
+                           aria-label="{{ reference_data['current_language'].printable_view }}">
+                            <i class="icon-print"></i><span class="d-none d-md-inline"> {{ reference_data['current_language'].printable_view }}</span></a>
+                        <a href="/gyms/{{gym['id']}}/{{routes['id']}}/routes_csv" class="nav-link active p-1"
+                           title="{{ reference_data['current_language'].download_csv }}"
+                           aria-label="{{ reference_data['current_language'].download_csv }}">
+                            <i class="icon-download2"></i><span class="d-none d-md-inline"> {{ reference_data['current_language'].download_csv }}</span></a>
+                        {% if user_can_edit_gym %}
+                        <a href="/gyms/{{gym['id']}}/{{routes['id']}}/routes-editor" class="btn btn-success btn-sm ms-md-2"
+                           title="{{ reference_data['current_language'].edit }}"
+                           aria-label="{{ reference_data['current_language'].edit }}">
+                            <i class="bi bi-pencil-square"></i><span class="d-none d-md-inline"> {{ reference_data['current_language'].edit }}</span></a>
+                        {% endif %}
+                    </div>
                    
                 </div>
            </div>
