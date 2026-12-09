@@ -424,6 +424,215 @@ def admin_update_competition_row(comp_id, columns, jsondata=None):
             db.close()
 
 
+USER_REDACTED_VALUE = '***redacted***'
+_USER_REDACTED_KEYS = ('password',)
+# competition ids every user gets by default; not real permissions
+_PLACEHOLDER_COMPETITION_IDS = ('abc', 'def')
+
+
+def _user_table_columns(cursor):
+    return [row[1] for row in cursor.execute('PRAGMA table_info(' + USERS_TABLE + ')')]
+
+
+def _count_by(cursor, sql):
+    return {key: count for key, count in cursor.execute(sql)}
+
+
+# raw table access for the app admin users page
+def admin_list_user_rows(json_search=None):
+    db = lite.connect(COMPETITIONS_DB)
+    cursor = db.cursor()
+    columns = [c for c in _user_table_columns(cursor) if c != 'jsondata']
+    sql = 'SELECT ' + ', '.join(columns) + ', jsondata FROM ' + USERS_TABLE
+    params = []
+    if json_search:
+        sql += ' WHERE jsondata LIKE ? OR id LIKE ? OR email LIKE ?'
+        params = ['%' + json_search + '%'] * 3
+    rows = cursor.execute(sql + ' ORDER BY added_at DESC', params).fetchall()
+
+    email_counts = _count_by(cursor, "SELECT lower(trim(email)), count(*) FROM " + USERS_TABLE +
+                             " WHERE trim(email) != '' GROUP BY lower(trim(email))")
+    registrations = _count_by(cursor, "SELECT j.key, count(*) FROM " + COMPETITIONS_TABLE +
+                              ", json_each(" + COMPETITIONS_TABLE + ".jsondata, '$.climbers') j"
+                              " WHERE json_valid(" + COMPETITIONS_TABLE + ".jsondata) GROUP BY j.key")
+    activities = _count_by(cursor, 'SELECT user_id, count(*) FROM activities GROUP BY user_id')
+    db.close()
+
+    result = []
+    for row in rows:
+        item = dict(zip(columns, row[:-1]))
+        raw = row[-1]
+        item['json_size'] = len(raw) if raw is not None else 0
+        item['registrations'] = registrations.get(item['id'], 0)
+        item['activities'] = activities.get(item['id'], 0)
+        email_key = (item.get('email') or '').strip().lower()
+        item['same_email_rows'] = email_counts.get(email_key, 0) if email_key else 0
+        try:
+            user = json.loads(raw) if raw is not None else {}
+        except (TypeError, ValueError):
+            user = None
+        if isinstance(user, dict):
+            permissions = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
+            comps = [c for c in (permissions.get('competitions') or []) if c not in _PLACEHOLDER_COMPETITION_IDS]
+            item.update(
+                json_email=user.get('email'),
+                firstname=user.get('firstname'),
+                lastname=user.get('lastname'),
+                name=user.get('name') or user.get('fullname') or user.get('gname'),
+                club=user.get('club'),
+                account_type=user.get('account_type') or 'standard',
+                auth_provider=user.get('auth_provider'),
+                is_confirmed=user.get('is_confirmed') is True,
+                godmode=bool(permissions.get('godmode') or user.get('isgod')),
+                general_permissions=','.join(permissions.get('general') or []),
+                competition_permissions=len(comps),
+                gym_permissions=len(permissions.get('gyms') or []),
+                json_id_mismatch=user.get('id') != item['id'],
+                email_mismatch=(user.get('email') or '').strip().lower() != email_key,
+                json_invalid=False,
+            )
+        else:
+            item.update(json_email=None, firstname=None, lastname=None, name=None, club=None,
+                        account_type=None, auth_provider=None, is_confirmed=False, godmode=False,
+                        general_permissions='', competition_permissions=0, gym_permissions=0,
+                        json_id_mismatch=False, email_mismatch=False, json_invalid=True)
+        result.append(item)
+    return result
+
+
+def _redact_user_json(raw):
+    try:
+        user = json.loads(raw)
+    except (TypeError, ValueError):
+        return raw
+    if not isinstance(user, dict):
+        return raw
+    for key in _USER_REDACTED_KEYS:
+        if user.get(key):
+            user[key] = USER_REDACTED_VALUE
+    return json.dumps(user)
+
+
+def admin_get_user_row(user_id):
+    """Raw climbers row (password redacted) plus what else in the DB references this user id."""
+    db = lite.connect(COMPETITIONS_DB)
+    cursor = db.cursor()
+    columns = _user_table_columns(cursor)
+    row = cursor.execute('SELECT ' + ', '.join(columns) + ' FROM ' + USERS_TABLE + ' WHERE id=?',
+                         [user_id]).fetchone()
+    if row is None:
+        db.close()
+        return None, None
+    item = dict(zip(columns, row))
+    raw = item.get('jsondata')
+    item['jsondata'] = _redact_user_json(raw)
+
+    registered = cursor.execute(
+        "SELECT c.id, json_extract(c.jsondata, '$.name'), json_extract(c.jsondata, '$.date') FROM " +
+        COMPETITIONS_TABLE + " c WHERE json_valid(c.jsondata) AND json_type(c.jsondata, '$.climbers.\"' || ? || '\"') IS NOT NULL"
+        " ORDER BY 3 DESC", [user_id]).fetchall()
+
+    try:
+        user = json.loads(raw)
+        permitted_ids = [c for c in (user.get('permissions') or {}).get('competitions') or []
+                         if c not in _PLACEHOLDER_COMPETITION_IDS]
+    except (TypeError, ValueError, AttributeError):
+        permitted_ids = []
+    permitted = []
+    for comp_id in permitted_ids:
+        found = cursor.execute("SELECT json_extract(jsondata, '$.name'), json_extract(jsondata, '$.date') FROM " +
+                               COMPETITIONS_TABLE + " WHERE id=?", [comp_id]).fetchone()
+        permitted.append({'id': comp_id, 'name': found[0] if found else None,
+                          'date': found[1] if found else None, 'exists': found is not None})
+
+    email = (item.get('email') or '').strip().lower()
+    same_email = []
+    if email:
+        same_email = [{'id': r[0], 'email': r[1], 'added_at': r[2], 'name': r[3], 'is_confirmed': r[4] == 1}
+                      for r in cursor.execute(
+                          "SELECT id, email, added_at, json_extract(jsondata, '$.name'), json_extract(jsondata, '$.is_confirmed') FROM " +
+                          USERS_TABLE + " WHERE lower(trim(email))=? AND id != ? ORDER BY added_at", [email, user_id])]
+
+    references = {
+        'registered_competitions': [{'id': r[0], 'name': r[1], 'date': r[2]} for r in registered],
+        'permitted_competitions': permitted,
+        'activities': cursor.execute('SELECT count(*) FROM activities WHERE user_id=?', [user_id]).fetchone()[0],
+        'journeys': cursor.execute('SELECT count(*) FROM journeys WHERE user_id=?', [user_id]).fetchone()[0],
+        'routes_climbed': cursor.execute('SELECT count(*) FROM routes_climbed WHERE climberId=?', [user_id]).fetchone()[0],
+        'same_email_rows': same_email,
+    }
+    db.close()
+    return item, references
+
+
+# columns: column name -> value (None = NULL); jsondata: raw JSON string or None to leave unchanged.
+# Redacted values in jsondata are restored from the stored row.
+def admin_update_user_row(user_id, columns, jsondata=None):
+    if jsondata is not None:
+        parsed = json.loads(jsondata)
+        if not isinstance(parsed, dict):
+            raise ValueError('jsondata must be a JSON object')
+        if parsed.get('id') != user_id:
+            raise ValueError('jsondata.id must equal the row id ' + user_id)
+
+    with DatabaseLock(sql_lock):
+        db = lite.connect(COMPETITIONS_DB)
+        try:
+            cursor = db.cursor()
+            allowed = set(_user_table_columns(cursor)) - {'id', 'jsondata'}
+            unknown = [c for c in columns if c not in allowed]
+            if unknown:
+                raise ValueError('unknown or read-only columns: ' + ', '.join(unknown))
+            if 'email' in columns and columns['email'] is None:
+                raise ValueError('email cannot be NULL')
+
+            if jsondata is not None:
+                current = cursor.execute('SELECT jsondata FROM ' + USERS_TABLE + ' WHERE id=?', [user_id]).fetchone()
+                if current is None:
+                    return 0
+                try:
+                    stored = json.loads(current[0])
+                except (TypeError, ValueError):
+                    stored = {}
+                for key in _USER_REDACTED_KEYS:
+                    if parsed.get(key) == USER_REDACTED_VALUE:
+                        if isinstance(stored, dict) and stored.get(key):
+                            parsed[key] = stored[key]
+                        else:
+                            parsed.pop(key)
+                jsondata = json.dumps(parsed)
+
+            assignments = [column + '=?' for column in columns]
+            params = list(columns.values())
+            if jsondata is not None:
+                assignments.append('jsondata=?')
+                params.append(jsondata)
+            if not assignments:
+                return 0
+            cursor.execute('UPDATE ' + USERS_TABLE + ' SET ' + ', '.join(assignments) + ' WHERE id=?',
+                           params + [user_id])
+            db.commit()
+            return cursor.rowcount
+        finally:
+            db.close()
+
+
+# deletes exactly the climbers row with this primary id; references elsewhere are left untouched
+def admin_delete_user_row(user_id):
+    with DatabaseLock(sql_lock):
+        db = lite.connect(COMPETITIONS_DB)
+        try:
+            cursor = db.cursor()
+            cursor.execute('DELETE FROM ' + USERS_TABLE + ' WHERE id=?', [user_id])
+            if cursor.rowcount > 1:
+                db.rollback()
+                raise ValueError(f'refusing to delete {cursor.rowcount} rows for id {user_id}')
+            db.commit()
+            return cursor.rowcount
+        finally:
+            db.close()
+
+
 def get_all_gyms():
     return _get_gyms()
 
@@ -1216,8 +1425,10 @@ def user_registered_for_competition(climberId, name, firstname, lastname, email,
             climber = newclimber
             logging.info('added user id ' + str(email))
         else:
+            # the email lookup found the row to update; don't retarget it to climberId
+            row_id = user.id
             user.update(newclimber)
-            _update_user(climberId, email, user)
+            _update_user(row_id, email, user)
             logging.info('updated user id ' + str(email))
     except Exception as e:
         logging.error(f"Error in user_registered_for_competition for email {email}: {e}")
@@ -1252,49 +1463,30 @@ def _add_user(climberId, email, climber):
 
 
 def _update_user(climberId, email, climber):
-    # Start timing for the entire method
-    method_start_time = time.time()
+    """Overwrite the jsondata of exactly one climbers row, identified by its primary id.
 
+    Never matches by email: several rows can share an email, and matching by email
+    used to copy one user's data over all of them.
+    """
     if isinstance(climber, User):
         climber = climber.to_storage_dict()
-    db = lite.connect(COMPETITIONS_DB)
-    cursor = db.cursor()
-    email = email.lower()
+    climberId = climberId or climber.get('id')
+    if not climberId:
+        raise ValueError(f'_update_user requires a user id (email {email})')
+    # the row id is authoritative; keep jsondata.id consistent with it
+    climber['id'] = climberId
 
-    update_start_time = time.time()
-    if climberId is None:
-        if (climber.get('id') is None):
-            climberId = str(uuid.uuid4().hex)
-            climber['id'] = climberId
-            cursor.execute("UPDATE " + USERS_TABLE + " set id=?, jsondata=? where email =? ",
-                   [str(climberId), json.dumps(climber), str(email)])
-        else:
-            logging.warning(f"climberId is None and climber['id'] is None for email {email}")
-    else:
-        climberId = climber['id']
-        # For supervised accounts (empty email), update by ID to avoid matching multiple rows
-        if not email:
-            cursor.execute("UPDATE " + USERS_TABLE + " set jsondata=? where id =? ",
-                       [ json.dumps(climber), str(climberId)])
-        else:
-            cursor.execute("UPDATE " + USERS_TABLE + " set jsondata=? where lower(email) =? ",
-                       [ json.dumps(climber), str(email)])
-    
-    # End timing for the update query
-    update_end_time = time.time()
- 
-    # Calculate duration for the update query
-    update_duration = update_end_time - update_start_time
-    
-    db.commit()
-    db.close()
-     # End timing for the entire method
-    method_end_time = time.time()
-   
-    # Calculate duration for the entire method
-    method_duration = method_end_time - method_start_time
-    #logging.info(f'query executed in {update_duration:.4f} seconds ; user id {email} in {method_duration:.4f} seconds (total method duration)')
-    
+    db = lite.connect(COMPETITIONS_DB)
+    try:
+        cursor = db.cursor()
+        cursor.execute("UPDATE " + USERS_TABLE + " set jsondata=? where id =? ",
+                       [json.dumps(climber), str(climberId)])
+        if cursor.rowcount == 0:
+            logging.warning(f'_update_user: no user row with id {climberId} (email {email}); nothing updated')
+        db.commit()
+    finally:
+        db.close()
+
     return climber
 
 

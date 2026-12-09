@@ -643,6 +643,15 @@ def app_admin4():
                            )
 
 
+@app_ui.route('/app_admin5', methods=['GET'])
+@login_required
+@admin_required
+def app_admin5():
+    return render_template('app_admin5.html',
+                           reference_data=competitionsEngine.reference_data
+                           )
+
+
 # for some reason I added a case here to go to the home page
 # no idea why
 @app_ui.route('/loginchoice')

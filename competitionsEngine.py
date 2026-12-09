@@ -1688,15 +1688,17 @@ def upsert_user(user):
         cursor = db.cursor()
 
         if email is not None:
-            existing_user = get_user_by_email(email)
+            # prefer the row with this id; several rows can share an email
+            existing_user = (skala_db.get_user(user['id']) if user.get('id') else None) or get_user_by_email(email)
             if existing_user is None:
                 persisted_user = user.to_storage_dict() if isinstance(user, User) else user
                 skala_db._add_user(None, email, persisted_user)
                 logging.info('added user id ' + str(email))
             else:
+                row_id = existing_user.id
                 existing_user.update(user)
                 persisted_user = existing_user.to_storage_dict() if isinstance(existing_user, User) else existing_user
-                skala_db._update_user(user['id'], email, persisted_user)
+                skala_db._update_user(row_id, email, persisted_user)
     finally:
         db.commit()
         db.close()

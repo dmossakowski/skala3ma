@@ -1440,8 +1440,13 @@ def getCompetitionPermissions(competitionId):
     users = skala_db.get_users_with_competition_id(competitionId)
     
     permissioned_users = []
+    seen_ids = set()
     for userd in users:
         user = User.from_dict(userd)
+        # unconfirmed accounts cannot log in; duplicate rows can share the same user id
+        if user.is_confirmed is not True or user.id in seen_ids:
+            continue
+        seen_ids.add(user.id)
         p = user.get_general_permissions()
         firstname = (user.firstname or '').strip()
         lastname = (user.lastname or '').strip()

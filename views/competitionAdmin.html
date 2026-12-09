@@ -1,6 +1,5 @@
 
 
-
 {% extends "skala3ma-layout.html" %}
 
 {% block topcontent %}
@@ -11,301 +10,353 @@
 
 {% include "competition-menu.html" %}
 
+{% set lang = reference_data['current_language'] %}
+
 <div class="text-center heading-section animate-box">
     <div id="alertPlaceholder"></div>
 
-
-
-
 {% if resultMessage is not none and  resultMessage|default('')|length > 0 %}
-
 <script> showAlert('{{resultMessage}}', 'success', 20000);</script>
 {% endif %}
 
-
 {% if resultError is not none and  resultError|default('')|length > 0 %}
-
 <script> showAlert('{{resultError}}', 'danger', 20000);</script>
-{% endif %}		
+{% endif %}
 
 <br>
 				<h3>{{competition['name'] }} - {{ competition['date'] | strftime(format='short') }} <br>
 				{{competition['gym']}}</h3>
-				 	 {{ reference_data['current_language']['competition_status_'~competition['status']] }}
+				 	 {{ lang['competition_status_'~competition['status']] }}
 </div>
-<div class=""
+
 <div class="container-fluid">
 
 {% if competition is not none and competition is not undefined  %}
 
+{% set climber_count = competition['climbers']|length %}
+{% set max_participants_int = competition['max_participants']|int %}
+{% set registered_count = [climber_count, max_participants_int]|min %}
+{% set waitlist_count = climber_count - registered_count %}
+{% set form_action = '/competition_admin/' ~ competition['id'] %}
 
-<form action="/competition_admin/{{competition['id']}}" method="POST" enctype="multipart/form-data">
+<div class="accordion mb-4" id="adminAccordion">
 
-    
-    <div class="card mb-3 border-dark">
-        <div class="card-body">
+    {# ---------- Details ---------- #}
+    <div class="accordion-item admin-section" id="section-details" data-section="details">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-details" aria-expanded="false" aria-controls="collapse-details">
+                <i class="bi bi-gear me-2"></i><strong>{{ lang.competition_details or 'Competition details' }}</strong>
+                <span class="ms-2 text-muted small">{{ competition['name'] }} · {{ competition['date'] | strftime(format='short') }}</span>
+            </button>
+        </h2>
+        <div id="collapse-details" class="accordion-collapse collapse">
+            <form action="{{ form_action }}" method="POST">
+            <div class="accordion-body">
+                <label for="competition_name">{{ lang.nazwa }}:</label>
+                <input name="competition_name" size="40" value="{{competition['name']}}" id="competition_name"/>
+                <input name="competition_date" size="30" type="date" id="competition_date" value="{{competition['date']}}"/>
 
-    <label for="competition_name">{{ reference_data['current_language'].nazwa }}:</label>
-    <input name="competition_name" size="40" value="{{competition['name']}}" id="competition_name"/>
-    <input name="competition_date" size="30" type="date" id="competition_date" value="{{competition['date']}}"/>
-
-    <br>
-    <label for="max_participants">{{ reference_data['current_language'].max_participants }}:</label>
-    <input name="max_participants" size="5" value="{{competition['max_participants']}}" id="max_participants"/>
-     &nbsp; &nbsp; &nbsp; <label for="competition_type" data-translate-key="competition_type">:</label>
-<select name="competition_type" id="competition_type">
-    <option value="adult" {% if competition['competition_type'] == 'adult' %} selected {% endif %}>{{ reference_data['current_language'].competition_type_adult }}</option>
-    <option value="ado" {% if competition['competition_type'] == 'ado' %} selected {% endif %}>{{ reference_data['current_language'].competition_type_ado }}</option>
-</select>
-
-    <br>
-    <label for="region">{{ reference_data['current_language'].region }}:</label>
-    <input name="region" size="8" value="{{ competition['region'] or '' }}" id="region"/>
-    <br>
-    <label for="series_key">{{ reference_data['current_language'].series_key }}:</label>
-    <input name="series_key" list="series_keys" size="25" value="{{ competition['series_key'] or '' }}" id="series_key"/>
-    <datalist id="series_keys">
-        {% for series_key in series_keys %}
-        <option value="{{ series_key }}">
-        {% endfor %}
-    </datalist>
-    &nbsp; &nbsp; <label for="registration_mode">{{ reference_data['current_language'].registration_mode }}:</label>
-    <select name="registration_mode" id="registration_mode">
-        {% for registration_mode in reference_data['registration_modes'] %}
-        <option value="{{ registration_mode }}" {% if competition['registration_mode'] == registration_mode %} selected {% endif %}>{{ reference_data['current_language']['registration_mode_'~registration_mode] }}</option>
-        {% endfor %}
-    </select>
-    &nbsp; &nbsp; <label for="audience">{{ reference_data['current_language'].audience }}:</label>
-    <select name="audience" id="audience">
-        {% for audience in reference_data['audiences'] %}
-        <option value="{{ audience }}" {% if competition['audience'] == audience %} selected {% endif %}>{{ reference_data['current_language']['audience_'~audience] }}</option>
-        {% endfor %}
-    </select>
-    &nbsp; &nbsp; <label for="calc_type">{{ reference_data['current_language'].calc_type }}:</label>
-    <select name="calc_type" id="calc_type" {% if competition['status'] not in ['draft', 'published'] %} disabled {% endif %}>
-        {% for calc_type in ([competition['calc_type']] + reference_data['calc_types'])|unique %}
-        <option value="{{ calc_type }}" {% if competition['calc_type'] == calc_type %} selected {% endif %}>{{ reference_data['current_language']['calc_type_'~calc_type] or calc_type }}</option>
-        {% endfor %}
-    </select>
-
-
-
-    <div class="col-md-6">
-        <div class="form-floating mb-3">
-            <textarea style="height: 330px;" class="form-control" id="instructions" name="instructions" placeholder="Message" rows="20" maxlength="2000">{{ competition['instructions'] }}</textarea>
-            <label for="topmessage">{{ reference_data['current_language'].Instructions }}:</label>
-        </div>
-    </div>
-    </div>
-    <div class="card-footer">
-    <button name="competition_update_button" value="competition_update_button" class="btn btn-primary btn-sm">{{ reference_data['current_language'].save}}</button>
-    <button name="delete_competition_button" value="delete_competition_button" class="btn btn-danger btn-sm">{{ reference_data['current_language'].delete_competition}}</button>
-    
-</div>
-</div>
-
-<br><br>
-
-
-
-    
-<div class="card mb-3 border-dark">
-    <div class="card-body">
-        <label>{{ reference_data['current_language'].routes}}:</label>
-        <a href="/competitionRoutes/{{ competitionId }}/edit" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> {{ reference_data['current_language'].edit_competition_routes or 'Edit competition routes' }}</a>
-    </div>
-</div>
-
-
-<br><br>
-
-
-<div class="card mb-3 border-dark">
-    <div class="card-body">
-
-	<label for="competition_status">{{ reference_data['current_language'].competition_status}}: 
-
-       
-    </label>
-	<select name="competition_status" id="competition_status">
-		<option value="choose" size="20" >--</option>
-
-	{% for status in allowed_statuses %}
-		<option value="{{ status }}" size="20" {% if status == competition['status'] %} selected {% endif %} >
-        {{ reference_data['current_language']['competition_status_'~status] }} </option>
-	{% endfor %}
-
-							</select>&nbsp;&nbsp;&nbsp;&nbsp;
-
-    </div><div class="card-footer">
-	<button name="update_status" value="update_status" class="btn btn-primary btn-sm">{{ reference_data['current_language'].save}}</button>
-    </div></div>    
-
-    
-
-
-
-    <br><br>
-
-    <div class="card mb-3 border-dark">
-    <div class="card-body">
-	<label for="email">{{ reference_data['current_language'].send_email_to_participants }}
-
-    <br><br>
-   
-	<div class="col-md-6">
-        <div class="form-floating mb-3">
-            <textarea style="height: 330px;" class="form-control" id="email_content" name="email_content" placeholder="Message" rows="20" cols="300" maxlength="2000">{{ competition['instructions'] }}</textarea>
-            <label for="email_content">{{ reference_data['current_language'].email }}</label>
-        </div>
-    </div>
-    </div>
-    <div class="card-footer">
-	<button name="email_sending_button" value="email_sending_button" class="btn btn-primary btn-sm">{{ reference_data['current_language'].send_it}}</button>
-  	
-</div>
-</div>
-
-<br><br>
-
-
-
-
-
-
-    <div class="card mb-3 border-dark">
-        <div class="card-body">
-        <div class="card-body">
-			<h5>{{ reference_data['current_language'].authorized_user or 'Enabled users' }}</h5>
-			<div id="enabled-admins-list" class="list-group"></div>
-		</div>
-            
-            <!-- Input field for look-ahead search -->
-
-            <div class="form-group">
-                <label for="user-search"> {{ reference_data['current_language'].authorized_user}} </label>
-                <input type="text" class="form-control" id="user-search" name="user-search" placeholder="..">
-                <input type="hidden" id="userId" name="userId">
-                <div id="suggestions" class="list-group mt-2"></div>
-            </div>
-        </div><div class="card-footer">
-	<button name="permission_admin_user" value="permission_admin_user" class="btn btn-primary btn-sm">{{ reference_data['current_language'].addadminuser}}</button>
-	&nbsp;&nbsp;
-	<button name="permission_scorer_user" value="permission_scorer_user" class="btn btn-primary btn-sm">{{ reference_data['current_language'].addscoreruser}}</button>
-</div></div>
-	
-    <br>
-<br>
-
-
-<div class="card mb-3 border-dark">
-    <div class="card-body">
-
-    <label for="file1">{{ reference_data['current_language'].competition_poster}} (max 4MB)
-    <img src="/image/{{ competition['id'] }}"  width="200" name="compet"></label> &nbsp;&nbsp;&nbsp;&nbsp;
-   
-   
-     <input type="file" name="file1" id="file1" style="display:visible"/>
-   
-    </div><div class="card-footer">
-        <button name="change_poster_button" value="change_poster_button" class="btn btn-primary btn-sm">{{ reference_data['current_language'].save}}</button>
-   
-    
-    </div></div>
-<br><br><br>
-
-
-{% set climbers_editable = competition['status'] not in ['closed', 'archived', 'cancelled'] %}
-{% set rank_colors = {1: '#CFC', 2: '#AEA', 3: '#9C9'} %}
-
-{% for climberId in competition['climbers'] %}
-{% set climber = competition['climbers'][climberId] %}
-<div class="card mb-2 border-secondary">
-    <div class="card-header d-flex justify-content-between align-items-center py-1" style="background: {{ rank_colors.get(climber['rank'], '#EEE') }}">
-        <span><strong>{{ loop.index }}.</strong> <a href="/competitionRoutesEntry/{{ competitionId }}/climber/{{ climberId }}"><b>{{ climber['firstname'] }} {{ climber['lastname'] }}</b></a></span>
-        <span>
-        {% if climber['rank'] %}
-            <span class="badge bg-dark">{{ reference_data['current_language'].rank }}: {{ climber['rank'] }}</span>
-        {% endif %}
-        {% if (loop.index <= competition['max_participants']|int) %}
-            <span class="badge bg-success">{{ reference_data['current_language'].registered }}</span>
-        {% else %}
-            <span class="badge bg-warning text-dark">{{ reference_data['current_language'].waitlist }}</span>
-        {% endif %}
-        </span>
-    </div>
-    <div class="card-body py-2">
-        <fieldset {% if not climbers_editable %}disabled{% endif %}>
-        <div class="row g-2">
-            <div class="col-6 col-md-3">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].firstname }}</label>
-                <input type="text" class="form-control form-control-sm" name="firstname_{{ climberId }}" value="{{ climber['firstname'] }}">
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].lastname }}</label>
-                <input type="text" class="form-control form-control-sm" name="lastname_{{ climberId }}" value="{{ climber['lastname'] }}">
-            </div>
-            <div class="col-4 col-md-1">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].malefemale }}</label>
-                <select class="form-select form-select-sm" name="sex_{{ climberId }}">
-                    <option value="M" {% if climber['sex'] == 'M' %}selected{% endif %}>M</option>
-                    <option value="F" {% if climber['sex'] == 'F' %}selected{% endif %}>F</option>
+                <br>
+                <label for="max_participants">{{ lang.max_participants }}:</label>
+                <input name="max_participants" size="5" value="{{competition['max_participants']}}" id="max_participants"/>
+                &nbsp; &nbsp; &nbsp; <label for="competition_type" data-translate-key="competition_type">:</label>
+                <select name="competition_type" id="competition_type">
+                    <option value="adult" {% if competition['competition_type'] == 'adult' %} selected {% endif %}>{{ lang.competition_type_adult }}</option>
+                    <option value="ado" {% if competition['competition_type'] == 'ado' %} selected {% endif %}>{{ lang.competition_type_ado }}</option>
                 </select>
+
+                <br>
+                <label for="region">{{ lang.region }}:</label>
+                <input name="region" size="8" value="{{ competition['region'] or '' }}" id="region"/>
+                <br>
+                <label for="series_key">{{ lang.series_key }}:</label>
+                <input name="series_key" list="series_keys" size="35" value="{{ competition['series_key'] or '' }}" id="series_key"/>
+                <datalist id="series_keys">
+                    {% for series_key in series_keys %}
+                    <option value="{{ series_key }}">
+                    {% endfor %}
+                </datalist>
+                &nbsp; &nbsp; <label for="registration_mode">{{ lang.registration_mode }}:</label>
+                <select name="registration_mode" id="registration_mode">
+                    {% for registration_mode in reference_data['registration_modes'] %}
+                    <option value="{{ registration_mode }}" {% if competition['registration_mode'] == registration_mode %} selected {% endif %}>{{ lang['registration_mode_'~registration_mode] }}</option>
+                    {% endfor %}
+                </select>
+                &nbsp; &nbsp; <br><label for="audience">{{ lang.audience }}:</label>
+                <select name="audience" id="audience">
+                    {% for audience in reference_data['audiences'] %}
+                    <option value="{{ audience }}" {% if competition['audience'] == audience %} selected {% endif %}>{{ lang['audience_'~audience] }}</option>
+                    {% endfor %}
+                </select>
+                &nbsp; &nbsp; <label for="calc_type">{{ lang.calc_type }}:</label>
+                <select name="calc_type" id="calc_type" {% if competition['status'] not in ['draft', 'published'] %} disabled {% endif %}>
+                    {% for calc_type in ([competition['calc_type']] + reference_data['calc_types'])|unique %}
+                    <option value="{{ calc_type }}" {% if competition['calc_type'] == calc_type %} selected {% endif %}>{{ lang['calc_type_'~calc_type] or calc_type }}</option>
+                    {% endfor %}
+                </select>
+
+                <div class="col-md-6 mt-2">
+                    <div class="form-floating mb-3">
+                        <textarea style="height: 330px;" class="form-control" id="instructions" name="instructions" placeholder="Message" rows="20" maxlength="2000">{{ competition['instructions'] }}</textarea>
+                        <label for="instructions">{{ lang.Instructions }}:</label>
+                    </div>
+                </div>
             </div>
-            <div class="col-8 col-md-3">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].club }}</label>
-                <select class="form-select form-select-sm" name="club_{{ climberId }}">
-                    <option value='{"gymid": "other", "gymname": "Other"}'>{{ reference_data['current_language'].other }}</option>
-                    {% for gym in all_clubs %}
-                    <option value="{{ gym | tojson | forceescape }}"
-                        {% if gym['gymid'] == climber['gymid'] %}selected{% endif %}>{{gym['gymname']}}</option>
+            <div class="card-footer px-3 py-2">
+                <button name="competition_update_button" value="competition_update_button" class="btn btn-primary btn-sm">{{ lang.save }}</button>
+                <button name="delete_competition_button" value="delete_competition_button" class="btn btn-danger btn-sm"
+                    onclick="return confirm({{ (lang.delete_competition ~ '?') | tojson | forceescape }});">{{ lang.delete_competition }}</button>
+            </div>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- Status ---------- #}
+    <div class="accordion-item admin-section" id="section-status" data-section="status">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-status" aria-expanded="false" aria-controls="collapse-status">
+                <i class="bi bi-flag me-2"></i><strong>{{ lang.competition_status }}</strong>
+                <span class="badge bg-secondary ms-2">{{ lang['competition_status_'~competition['status']] }}</span>
+            </button>
+        </h2>
+        <div id="collapse-status" class="accordion-collapse collapse">
+            <form action="{{ form_action }}" method="POST">
+            <div class="accordion-body">
+                <label for="competition_status">{{ lang.competition_status }}:</label>
+                <select name="competition_status" id="competition_status">
+                    <option value="choose">--</option>
+                    {% for status in allowed_statuses %}
+                    <option value="{{ status }}" {% if status == competition['status'] %} selected {% endif %}>
+                        {{ lang['competition_status_'~status] }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-6 col-md-2">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].category }}</label>
-                <select class="form-select form-select-sm" name="category_{{ climberId }}">
-                    {% for category in reference_data['categories'] %}
-                    <option value="{{category}}" {% if category == climber['category'] %}selected{% endif %}>{{reference_data['categories'][category]}}</option>
-                    {% endfor %}
-                </select>
+            <div class="card-footer px-3 py-2">
+                <button name="update_status" value="update_status" class="btn btn-primary btn-sm">{{ lang.save }}</button>
             </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label form-label-sm mb-0">{{ reference_data['current_language'].email }}</label>
-                <input type="text" class="form-control form-control-sm" name="email_{{ climberId }}" value="{{ climber['email'] }}">
-            </div>
-        </div>
-        </fieldset>
-        <div class="row g-2 mt-1 small">
-            <div class="col-12 col-md-8">
-                {{ reference_data['current_language'].routes_climbed }}:
-                <a href="/competitionRoutesEntry/{{ competitionId }}/climber/{{ climberId }}">
-                {{ climber['routesClimbed']|default([])|join(', ') }} ({{ climber['routesClimbed']|default([])|length }})</a>
-            </div>
-            <div class="col-6 col-md-2">{{ reference_data['current_language'].points }}: <b>{{ climber['score'] }}</b></div>
-            <div class="col-6 col-md-2">{{ reference_data['current_language'].rank }}: <b>{{ climber['rank'] }}</b></div>
+            </form>
         </div>
     </div>
-    {% if climbers_editable %}
-    <div class="card-footer py-1 d-flex gap-2">
-        <button type="submit" name="update_climber" value="{{ climberId }}" class="btn btn-primary btn-sm">{{ reference_data['current_language'].save }}</button>
-        <button type="submit" name="remove_climber" value="{{ climberId }}" class="btn btn-danger btn-sm">{{ reference_data['current_language'].remove }}</button>
-    </div>
-    {% endif %}
-</div>
-{% endfor %}
 
-</form>
-<br><br>
+    {# ---------- Routes ---------- #}
+    <div class="accordion-item admin-section" id="section-routes" data-section="routes">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-routes" aria-expanded="false" aria-controls="collapse-routes">
+                <i class="bi bi-pin-map me-2"></i><strong>{{ lang.routes }}</strong>
+            </button>
+        </h2>
+        <div id="collapse-routes" class="accordion-collapse collapse">
+            <div class="accordion-body">
+                <a href="/competitionRoutes/{{ competitionId }}/edit" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> {{ lang.edit_competition_routes or 'Edit competition routes' }}</a>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- Climbers ---------- #}
+    {% set climbers_editable = competition['status'] not in ['closed', 'archived', 'cancelled'] %}
+    {% set rank_colors = {1: '#CFC', 2: '#AEA', 3: '#9C9'} %}
+    <div class="accordion-item admin-section" id="section-climbers" data-section="climbers">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-climbers" aria-expanded="false" aria-controls="collapse-climbers">
+                <i class="bi bi-people me-2"></i><strong>{{ lang.climbers }}</strong>
+                <span class="badge bg-success ms-2">{{ lang.registered }}: {{ registered_count }}</span>
+                {% if waitlist_count > 0 %}
+                <span class="badge bg-warning text-dark ms-1">{{ lang.waitlist }}: {{ waitlist_count }}</span>
+                {% endif %}
+            </button>
+        </h2>
+        <div id="collapse-climbers" class="accordion-collapse collapse">
+            <div class="accordion-body">
+                {% if climber_count > 0 %}
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="search" class="form-control" id="climber-filter" placeholder="{{ lang.firstname }} / {{ lang.lastname }} / {{ lang.club }} / {{ lang.email }} / {{ lang.category }}" autocomplete="off">
+                </div>
+                <div id="climber-filter-empty" class="text-muted small d-none">-</div>
+                {% endif %}
+
+                <div class="list-group" id="climber-list">
+                {% for climberId in competition['climbers'] %}
+                {% set climber = competition['climbers'][climberId] %}
+                {% set climber_dom_id = 'climber-' ~ loop.index %}
+                <div class="list-group-item p-0 climber-row" data-climber-id="{{ climberId }}"
+                     data-search="{{ [climber['firstname'], climber['lastname'], climber['club'], climber['email'], reference_data['categories'].get(climber['category'], '')]|reject('none')|map('string')|join(' ')|lower }}">
+                    <div class="d-flex justify-content-between align-items-center px-2 py-1 climber-row-header" role="button"
+                         style="background: {{ rank_colors.get(climber['rank'], '#F8F8F8') }}"
+                         data-bs-toggle="collapse" data-bs-target="#{{ climber_dom_id }}" aria-expanded="false" aria-controls="{{ climber_dom_id }}">
+                        <span>
+                            <i class="bi bi-chevron-right climber-chevron me-1"></i>
+                            <strong>{{ loop.index }}.</strong> <b>{{ climber['firstname'] }} {{ climber['lastname'] }}</b>
+                            <span class="text-muted small d-none d-md-inline">· {{ climber['club'] or '' }}</span>
+                        </span>
+                        <span class="text-nowrap">
+                            {% if climber['rank'] %}
+                            <span class="badge bg-dark">{{ lang.rank }}: {{ climber['rank'] }}</span>
+                            {% endif %}
+                            <span class="badge bg-light text-dark border">{{ lang.points }}: {{ climber['score'] }}</span>
+                            {% if (loop.index <= max_participants_int) %}
+                            <span class="badge bg-success">{{ lang.registered }}</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">{{ lang.waitlist }}</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div id="{{ climber_dom_id }}" class="collapse climber-edit">
+                        <form action="{{ form_action }}" method="POST">
+                        <div class="px-2 py-2 border-top">
+                            <fieldset {% if not climbers_editable %}disabled{% endif %}>
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.firstname }}</label>
+                                    <input type="text" class="form-control form-control-sm" name="firstname_{{ climberId }}" value="{{ climber['firstname'] }}">
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.lastname }}</label>
+                                    <input type="text" class="form-control form-control-sm" name="lastname_{{ climberId }}" value="{{ climber['lastname'] }}">
+                                </div>
+                                <div class="col-4 col-md-1">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.malefemale }}</label>
+                                    <select class="form-select form-select-sm" name="sex_{{ climberId }}">
+                                        <option value="M" {% if climber['sex'] == 'M' %}selected{% endif %}>M</option>
+                                        <option value="F" {% if climber['sex'] == 'F' %}selected{% endif %}>F</option>
+                                    </select>
+                                </div>
+                                <div class="col-8 col-md-3">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.club }}</label>
+                                    <select class="form-select form-select-sm" name="club_{{ climberId }}">
+                                        <option value='{"gymid": "other", "gymname": "Other"}'>{{ lang.other }}</option>
+                                        {% for gym in all_clubs %}
+                                        <option value="{{ gym | tojson | forceescape }}"
+                                            {% if gym['gymid'] == climber['gymid'] %}selected{% endif %}>{{gym['gymname']}}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.category }}</label>
+                                    <select class="form-select form-select-sm" name="category_{{ climberId }}">
+                                        {% for category in reference_data['categories'] %}
+                                        <option value="{{category}}" {% if category == climber['category'] %}selected{% endif %}>{{reference_data['categories'][category]}}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label form-label-sm mb-0">{{ lang.email }}</label>
+                                    <input type="text" class="form-control form-control-sm" name="email_{{ climberId }}" value="{{ climber['email'] }}">
+                                </div>
+                            </div>
+                            </fieldset>
+                            <div class="row g-2 mt-1 small">
+                                <div class="col-12 col-md-8">
+                                    {{ lang.routes_climbed }}:
+                                    <a href="/competitionRoutesEntry/{{ competitionId }}/climber/{{ climberId }}">
+                                    {{ climber['routesClimbed']|default([])|join(', ') }} ({{ climber['routesClimbed']|default([])|length }})</a>
+                                </div>
+                                <div class="col-6 col-md-2">{{ lang.points }}: <b>{{ climber['score'] }}</b></div>
+                                <div class="col-6 col-md-2">{{ lang.rank }}: <b>{{ climber['rank'] }}</b></div>
+                            </div>
+                        </div>
+                        {% if climbers_editable %}
+                        <div class="px-2 py-1 border-top d-flex gap-2">
+                            <button type="submit" name="update_climber" value="{{ climberId }}" class="btn btn-primary btn-sm">{{ lang.save }}</button>
+                            <button type="submit" name="remove_climber" value="{{ climberId }}" class="btn btn-danger btn-sm"
+                                onclick="return confirm({{ (lang.remove ~ ': ' ~ climber['firstname'] ~ ' ' ~ climber['lastname'] ~ '?') | tojson | forceescape }});">{{ lang.remove }}</button>
+                        </div>
+                        {% endif %}
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# ---------- Email ---------- #}
+    <div class="accordion-item admin-section" id="section-email" data-section="email">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-email" aria-expanded="false" aria-controls="collapse-email">
+                <i class="bi bi-envelope me-2"></i><strong>{{ lang.send_email_to_participants }}</strong>
+            </button>
+        </h2>
+        <div id="collapse-email" class="accordion-collapse collapse">
+            <form action="{{ form_action }}" method="POST">
+            <div class="accordion-body">
+                <div class="col-md-6">
+                    <div class="form-floating mb-3">
+                        <textarea style="height: 330px;" class="form-control" id="email_content" name="email_content" placeholder="Message" rows="20" maxlength="2000">{{ competition['instructions'] }}</textarea>
+                        <label for="email_content">{{ lang.email }}</label>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer px-3 py-2">
+                <button name="email_sending_button" value="email_sending_button" class="btn btn-primary btn-sm">{{ lang.send_it }}</button>
+            </div>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- Access ---------- #}
+    <div class="accordion-item admin-section" id="section-access" data-section="access">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-access" aria-expanded="false" aria-controls="collapse-access">
+                <i class="bi bi-shield-lock me-2"></i><strong>{{ lang.authorized_users or 'Authorized users' }}</strong>
+            </button>
+        </h2>
+        <div id="collapse-access" class="accordion-collapse collapse">
+            <form action="{{ form_action }}" method="POST">
+            <div class="accordion-body">
+                <div id="enabled-admins-list" class="list-group mb-3"></div>
+                <div class="form-group">
+                    <label for="user-search">{{ lang.authorized_user }}</label>
+                    <input type="text" class="form-control" id="user-search" name="user-search" placeholder=".." autocomplete="off">
+                    <input type="hidden" id="userId" name="userId">
+                    <div id="suggestions" class="list-group mt-2"></div>
+                </div>
+            </div>
+            <div class="card-footer px-3 py-2">
+                <button name="permission_admin_user" value="permission_admin_user" class="btn btn-primary btn-sm">{{ lang.addadminuser }}</button>
+                &nbsp;&nbsp;
+                <button name="permission_scorer_user" value="permission_scorer_user" class="btn btn-primary btn-sm">{{ lang.addscoreruser }}</button>
+            </div>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- Poster ---------- #}
+    <div class="accordion-item admin-section" id="section-poster" data-section="poster">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-poster" aria-expanded="false" aria-controls="collapse-poster">
+                <i class="bi bi-image me-2"></i><strong>{{ lang.competition_poster }}</strong>
+            </button>
+        </h2>
+        <div id="collapse-poster" class="accordion-collapse collapse">
+            <form action="{{ form_action }}" method="POST" enctype="multipart/form-data">
+            <div class="accordion-body">
+                <label for="file1">{{ lang.competition_poster }} (max 4MB)</label><br>
+                <img src="/image/{{ competition['id'] }}" width="200" alt="poster" loading="lazy" class="me-3 mb-2">
+                <input type="file" name="file1" id="file1"/>
+            </div>
+            <div class="card-footer px-3 py-2">
+                <button name="change_poster_button" value="change_poster_button" class="btn btn-primary btn-sm">{{ lang.save }}</button>
+            </div>
+            </form>
+        </div>
+    </div>
+
+</div>
 
 	{%endif %}
 
-	
-
 </div>
+
+<style>
+    .climber-row-header .climber-chevron { transition: transform .15s; display: inline-block; }
+    .climber-row-header[aria-expanded="true"] .climber-chevron { transform: rotate(90deg); }
+</style>
 
 <script>
 	const competitionId = '{{ competition["id"] }}';
+	const adminStateKey = 'competitionAdmin:' + competitionId;
 
 	function renderEnabledAdmins(users) {
 		const container = document.getElementById('enabled-admins-list');
@@ -352,12 +403,89 @@
 		}
 	}
 
-	// Add DOMContentLoaded event listener using the named function
+	function showCollapse(el) {
+		if (el) bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).show();
+	}
+
+	function setupClimberFilter() {
+		const input = document.getElementById('climber-filter');
+		if (!input) return;
+		const rows = document.querySelectorAll('#climber-list .climber-row');
+		const empty = document.getElementById('climber-filter-empty');
+		input.addEventListener('input', () => {
+			const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+			let visible = 0;
+			rows.forEach((row) => {
+				const haystack = row.dataset.search || '';
+				const match = terms.every((t) => haystack.includes(t));
+				row.classList.toggle('d-none', !match);
+				if (match) visible++;
+			});
+			empty.classList.toggle('d-none', visible > 0);
+		});
+	}
+
+	// Remember which section (and climber) a form was submitted from so it reopens after the page reloads.
+	function rememberSubmittedSection() {
+		document.querySelectorAll('#adminAccordion form').forEach((form) => {
+			form.addEventListener('submit', () => {
+				const section = form.closest('.admin-section');
+				const climberRow = form.closest('.climber-row');
+				try {
+					sessionStorage.setItem(adminStateKey, JSON.stringify({
+						section: section ? section.dataset.section : null,
+						climberId: climberRow ? climberRow.dataset.climberId : null,
+					}));
+				} catch (e) { /* storage unavailable */ }
+			});
+		});
+	}
+
+	function restoreOpenSection() {
+		let state = null;
+		try {
+			state = JSON.parse(sessionStorage.getItem(adminStateKey) || 'null');
+			sessionStorage.removeItem(adminStateKey);
+		} catch (e) { state = null; }
+
+		let sectionName = state && state.section;
+		if (!sectionName && location.hash) sectionName = location.hash.substring(1).replace(/^section-/, '');
+		if (!sectionName) sectionName = 'details';
+
+		const section = document.getElementById('section-' + sectionName);
+		if (!section) return;
+		showCollapse(section.querySelector('.accordion-collapse'));
+
+		let scrollTarget = section;
+		if (state && state.climberId) {
+			const row = Array.from(section.querySelectorAll('.climber-row'))
+				.find((r) => r.dataset.climberId === state.climberId);
+			if (row) {
+				showCollapse(row.querySelector('.climber-edit'));
+				scrollTarget = row;
+			}
+		}
+		if (state || location.hash) {
+			setTimeout(() => scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+		}
+	}
+
 	document.addEventListener('DOMContentLoaded', () => {
 		if (typeof loadUserLookAhead === 'function') {
 			loadUserLookAhead();
 		}
 		loadEnabledAdmins();
+		setupClimberFilter();
+		rememberSubmittedSection();
+		restoreOpenSection();
+
+		document.querySelectorAll('#adminAccordion .accordion-collapse').forEach((el) => {
+			el.addEventListener('shown.bs.collapse', (e) => {
+				if (e.target !== el) return;
+				const section = el.closest('.admin-section');
+				if (section) history.replaceState(null, '', '#' + section.dataset.section);
+			});
+		});
 	});
  </script>
 
