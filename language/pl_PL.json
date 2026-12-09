@@ -307,7 +307,7 @@
     "gym_admins_help": "Te osoby mogą edytować tę ściankę i jej drogi.",
     "gym_admins_search": "Szukaj po imieniu lub nazwisku",
     "gym_admins_none": "Brak administratorów",
-    "competition_admins_label": "Administratorzy",
+    "competition_admins_label": "Ekipa",
     "competition_scorers_label": "Sędziowie",
     "cannot_remove_self": "Nie możesz usunąć siebie",
     "cannot_remove_last_admin": "Nie można usunąć ostatniego administratora",

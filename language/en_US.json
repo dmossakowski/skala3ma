@@ -288,7 +288,7 @@
     "gym_admins_help": "These people can edit this gym and its routes.",
     "gym_admins_search": "Search by first or last name",
     "gym_admins_none": "No admins yet",
-    "competition_admins_label": "Administrators",
+    "competition_admins_label": "Crew",
     "competition_scorers_label": "Scorers",
     "cannot_remove_self": "You cannot remove yourself",
     "cannot_remove_last_admin": "The last admin cannot be removed",

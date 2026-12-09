@@ -290,7 +290,7 @@
     "gym_admins_help": "Ces personnes peuvent modifier ce mur et ses voies.",
     "gym_admins_search": "Rechercher par prénom ou nom",
     "gym_admins_none": "Aucun administrateur",
-    "competition_admins_label": "Administrateurs",
+    "competition_admins_label": "Équipe",
     "competition_scorers_label": "Gestionnaires de l'événement",
     "cannot_remove_self": "Vous ne pouvez pas vous retirer vous-même",
     "cannot_remove_last_admin": "Le dernier administrateur ne peut pas être retiré",
