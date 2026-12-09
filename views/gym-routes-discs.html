@@ -15,9 +15,9 @@
     <div id="disc-controls" class="disc-controls-block">
         <div class="controls-responsive">
                     <div class="ctl view-toggles d-flex align-items-center gap-2">
-                        <label class="view-toggle-label" title="Color wheel"><input type="checkbox" id="toggle_color_disc" checked> <span>{{ reference_data['current_language'].camembert }}</span></label>
-                        <label class="view-toggle-label" title="Info disc"><input type="checkbox" id="toggle_info_disc" checked> <span>{{ reference_data['current_language'].info_pie }}</span></label>
-                        <label class="view-toggle-label" title="Route table"><input type="checkbox" id="toggle_route_table" checked> <span>{{ reference_data['current_language'].table }}</span></label>
+                        <label class="view-toggle-label" title="Color wheel"><input type="checkbox" id="toggle_color_disc" checked> <span data-translate-key="camembert">Camembert</span></label>
+                        <label class="view-toggle-label" title="Info disc"><input type="checkbox" id="toggle_info_disc" checked> <span data-translate-key="info_pie">Info pie</span></label>
+                        <label class="view-toggle-label" title="Route table"><input type="checkbox" id="toggle_route_table" checked> <span data-translate-key="table">Table</span></label>
                     </div>
                     <label class="diameter-unit uniform-ctl d-flex align-items-center gap-1">
                         <span data-translate-key="disc_diameter_mm">Disc diameter (mm)</span>
@@ -25,7 +25,7 @@
                     </label>
                     <div class="print-unit d-flex align-items-stretch">
                         <button type="button" id="print_discs_btn" class="uniform-ctl w-100 print-btn" title="Print discs (one per page)">
-                    <i class="icon-print me-1"></i><span>{{ reference_data['current_language'].Print }}</span>
+                    <i class="icon-print me-1"></i><span data-translate-key="Print">Print</span>
                 </button>
             </div>
         </div>
@@ -587,7 +587,7 @@
                             col.innerHTML = `
                                 <div class="card shadow-sm h-100">
                                     <div class="card-header p-1 d-flex align-items-center justify-content-between gap-2">
-                                        <div class="disc-title">{{ reference_data['current_language'].Disc }} ${idx+1} <small class="text-muted">(line: ${lines||'n/a'})</small></div>
+                                        <div class="disc-title"><span data-translate-key="Disc">Disc</span> ${idx+1} <small class="text-muted">(line: ${lines||'n/a'})</small></div>
                                         <div class="disc-size-spinner" data-disc-index="${idx}" aria-label="Disc ${idx+1} size override">
                                             <button type="button" class="disc-size-btn" data-delta="dec" data-disc-index="${idx}" aria-label="Decrease disc ${idx+1} size">&#x25C0;</button>
                                             <div class="disc-size-value" id="disc_size_${idx}" aria-live="polite">${targetVal}</div>
@@ -609,6 +609,7 @@
                         serializeDiscSizeOverridesToURL();
                         // Re-apply view toggle visibility after re-render
                         if (window.__initViewToggles) window.__initViewToggles();
+                        if (typeof replaceTranslations === 'function') replaceTranslations('gym-routes-discs');
                     }
 
                     fetch(`/api1/gym/${userConfig.gymid}/${userConfig.routeListId}`)
