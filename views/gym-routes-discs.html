@@ -15,13 +15,17 @@
     <div id="disc-controls" class="disc-controls-block">
         <div class="controls-responsive">
                     <div class="ctl view-toggles d-flex align-items-center gap-2">
-                        <label class="view-toggle-label" title="Color wheel"><input type="checkbox" id="toggle_color_disc" checked> <span>{{ reference_data['current_language'].camembert }}</span></label>
-                        <label class="view-toggle-label" title="Info disc"><input type="checkbox" id="toggle_info_disc" checked> <span>{{ reference_data['current_language'].info_pie }}</span></label>
-                        <label class="view-toggle-label" title="Route table"><input type="checkbox" id="toggle_route_table" checked> <span>{{ reference_data['current_language'].table }}</span></label>
+                        <label class="view-toggle-label" title="Color wheel"><input type="checkbox" id="toggle_color_disc" checked> <span data-translate-key="camembert">Camembert</span></label>
+                        <label class="view-toggle-label" title="Info disc"><input type="checkbox" id="toggle_info_disc" checked> <span data-translate-key="info_pie">Info pie</span></label>
+                        <label class="view-toggle-label" title="Route table"><input type="checkbox" id="toggle_route_table" checked> <span data-translate-key="table">Table</span></label>
                     </div>
+                    <label class="diameter-unit uniform-ctl d-flex align-items-center gap-1">
+                        <span data-translate-key="disc_diameter_mm">Disc diameter (mm)</span>
+                        <input type="number" id="disc_diameter_mm" min="20" max="300" step="1" value="135">
+                    </label>
                     <div class="print-unit d-flex align-items-stretch">
                         <button type="button" id="print_discs_btn" class="uniform-ctl w-100 print-btn" title="Print discs (one per page)">
-                    <i class="icon-print me-1"></i><span>{{ reference_data['current_language'].Print }}</span>
+                    <i class="icon-print me-1"></i><span data-translate-key="Print">Print</span>
                 </button>
             </div>
         </div>
@@ -184,24 +188,33 @@
                         const r01 = (c2rgb.r / 255).toFixed(3);
                         const g01 = (c2rgb.g / 255).toFixed(3);
                         const b01 = (c2rgb.b / 255).toFixed(3);
-                        // SVG filter: desaturate, then replace color channel with color2 using
-                        // feColorMatrix to flatten to alpha-based luminance, then flood with color2.
-                        // This makes the icon shape appear solidly in color2 regardless of light/dark.
+                        // Recolor the logo solidly to color2, keeping the PNG's own alpha as the shape mask
+                        // so base and color2 stay pure (no blending into grays) for maximum print contrast.
                         const tintFilter = `<filter id="${filtId}" color-interpolation-filters="sRGB">`
-                            + `<feColorMatrix type="matrix" values="0 0 0 0 ${r01}  0 0 0 0 ${g01}  0 0 0 0 ${b01}  0.2126 0.7152 0.0722 0 0"/>`
+                            + `<feColorMatrix type="matrix" values="0 0 0 0 ${r01}  0 0 0 0 ${g01}  0 0 0 0 ${b01}  0 0 0 1 0"/>`
                             + `</filter>`;
                         let shapes = [
                             tintFilter,
-                            // Base color fill
                             `<rect width="${w}" height="${h}" fill="${baseColor}"/>`,
-                            // Secondary color fill at stronger opacity for pronounced two-tone
-                            `<rect width="${w}" height="${h}" fill="${color2}" fill-opacity="0.45"/>`,
-                            // Tightly tiled logo tinted to color2 — high opacity for strong color2 presence
-                            `<image href="/public/images/favicon-skala3ma-128.png" x="${offset}" y="${offset}" width="${imgS}" height="${imgS}" opacity="0.7" preserveAspectRatio="none" filter="url(#${filtId})"/>`,
-                            // Another copy offset for denser coverage
-                            `<image href="/public/images/favicon-skala3ma-128.png" x="${Math.round(w*0.4)}" y="${Math.round(h*0.4)}" width="${imgS}" height="${imgS}" opacity="0.55" preserveAspectRatio="none" filter="url(#${filtId})"/>`,
+                            // Light wash of color2 softens the transition without graying out the base
+                            `<rect width="${w}" height="${h}" fill="${color2}" fill-opacity="0.15"/>`,
+                            `<image href="/public/images/favicon-skala3ma-128.png" x="${offset}" y="${offset}" width="${imgS}" height="${imgS}" opacity="0.8" preserveAspectRatio="none" filter="url(#${filtId})"/>`,
+                            // Offset copy for denser coverage
+                            `<image href="/public/images/favicon-skala3ma-128.png" x="${Math.round(w*0.4)}" y="${Math.round(h*0.4)}" width="${imgS}" height="${imgS}" opacity="0.7" preserveAspectRatio="none" filter="url(#${filtId})"/>`,
                         ];
                         return `<pattern id="${patId}" patternUnits="userSpaceOnUse" width="${w}" height="${h}">`+ shapes.join('') + `</pattern>`;
+                    }
+
+                    // Info disc marble: keep the background (color1) as set and pull color2 halfway toward it,
+                    // so text colored for the background stays readable over the pattern.
+                    function getInfoMarbleColors(rt) {
+                        const base = (rt.color1 || '#999999').trim();
+                        const secondaryRaw = (rt.color2 || '').trim()
+                            || (getLuminance(base) < 0.45 ? lightenColor(base, 50) : darkenColor(base, 50));
+                        const b = hexToRgb(base), s = hexToRgb(secondaryRaw);
+                        const mix = 0.5;
+                        const secondary = rgbToHex(s.r + (b.r - s.r) * mix, s.g + (b.g - s.g) * mix, s.b + (b.b - s.b) * mix);
+                        return { base, secondary, lum: getLuminance(base) };
                     }
 
                     function getLuminance(hex) {
@@ -347,8 +360,7 @@
                         // Marble patterns
                         discRoutes.forEach((rt, i) => {
                             if (rt.color_modifier === 'marble') {
-                                const base = (rt.color1 || '#999999').trim();
-                                const secondary = (rt.color2||'').trim() || undefined;
+                                const { base, secondary } = getInfoMarbleColors(rt);
                                 defs.push(generateCamoPattern(base, discIndex * 100 + 50, i, size * 0.4, `info_camo_${discIndex}_${i}`, secondary));
                             }
                         });
@@ -399,10 +411,9 @@
                                 svg.push(`<rect x="${x}" y="${y}" width="${cellW}" height="${rowH}" fill="${fill}"/>`);
 
                                 // Semi-transparent overlay for text readability
-                                const baseLum = getLuminance(color);
-                                const lum = (rt.color_modifier === 'marble' && rt.color2)
-                                    ? baseLum * 0.35 + getLuminance(rt.color2.trim()) * 0.65
-                                    : baseLum;
+                                const lum = rt.color_modifier === 'marble'
+                                    ? getInfoMarbleColors(rt).lum
+                                    : getLuminance(color);
                                 const overlayColor = lum > 0.45 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.35)';
                                 const overlayPadX   = cellW * 0.920;
                                 const overlayPadY = rowH * 0.917;
@@ -576,7 +587,7 @@
                             col.innerHTML = `
                                 <div class="card shadow-sm h-100">
                                     <div class="card-header p-1 d-flex align-items-center justify-content-between gap-2">
-                                        <div class="disc-title">{{ reference_data['current_language'].Disc }} ${idx+1} <small class="text-muted">(line: ${lines||'n/a'})</small></div>
+                                        <div class="disc-title"><span data-translate-key="Disc">Disc</span> ${idx+1} <small class="text-muted">(line: ${lines||'n/a'})</small></div>
                                         <div class="disc-size-spinner" data-disc-index="${idx}" aria-label="Disc ${idx+1} size override">
                                             <button type="button" class="disc-size-btn" data-delta="dec" data-disc-index="${idx}" aria-label="Decrease disc ${idx+1} size">&#x25C0;</button>
                                             <div class="disc-size-value" id="disc_size_${idx}" aria-live="polite">${targetVal}</div>
@@ -598,6 +609,7 @@
                         serializeDiscSizeOverridesToURL();
                         // Re-apply view toggle visibility after re-render
                         if (window.__initViewToggles) window.__initViewToggles();
+                        if (typeof replaceTranslations === 'function') replaceTranslations('gym-routes-discs');
                     }
 
                     fetch(`/api1/gym/${userConfig.gymid}/${userConfig.routeListId}`)
@@ -729,22 +741,44 @@
                         if (window.__initViewToggles) window.__initViewToggles();
                     }
 
-                    // Print logic: one disc per page
+                    // Physical disc diameter used for printing (remembered per browser)
+                    const DISC_DIAMETER_KEY = 'skala3ma.discDiameterMm';
+                    const DEFAULT_DISC_DIAMETER_MM = 135;
+                    function getDiscDiameterMm() {
+                        const input = document.getElementById('disc_diameter_mm');
+                        const val = parseFloat(input ? input.value : '');
+                        if (!isFinite(val) || val < 20 || val > 300) return DEFAULT_DISC_DIAMETER_MM;
+                        return val;
+                    }
+                    function initDiscDiameterInput() {
+                        const input = document.getElementById('disc_diameter_mm');
+                        if (!input) return;
+                        let stored = null;
+                        try { stored = localStorage.getItem(DISC_DIAMETER_KEY); } catch (e) {}
+                        input.value = stored && isFinite(parseFloat(stored)) ? stored : DEFAULT_DISC_DIAMETER_MM;
+                        input.addEventListener('change', () => {
+                            try { localStorage.setItem(DISC_DIAMETER_KEY, String(getDiscDiameterMm())); } catch (e) {}
+                        });
+                    }
+
+                    // Print logic: one disc per page, discs sized to the physical diameter (print at 100% scale)
                     function initPrintDiscs() {
+                        initDiscDiameterInput();
                         const btn = document.getElementById('print_discs_btn');
                         if(!btn) return;
                         btn.addEventListener('click', () => {
                             document.body.classList.add('print-discs-mode');
-                            // Optionally enlarge SVGs dynamically by scaling attribute if needed
+                            const diameter = `${getDiscDiameterMm()}mm`;
                             const originalSizes = [];
                             document.querySelectorAll('.print-discs-mode .disc-svg, .print-discs-mode .info-disc-svg').forEach(svg => {
-                                originalSizes.push({svg, w: svg.getAttribute('width'), h: svg.getAttribute('height')});
-                                svg.setAttribute('width','700');
-                                svg.setAttribute('height','700');
+                                originalSizes.push({svg, w: svg.getAttribute('width'), h: svg.getAttribute('height'), maxW: svg.style.maxWidth});
+                                svg.setAttribute('width', diameter);
+                                svg.setAttribute('height', diameter);
+                                svg.style.maxWidth = 'none';
                             });
                             const cleanup = () => {
                                 document.body.classList.remove('print-discs-mode');
-                                originalSizes.forEach(({svg,w,h})=>{ if (w) svg.setAttribute('width',w); if (h) svg.setAttribute('height',h); });
+                                originalSizes.forEach(({svg,w,h,maxW})=>{ if (w) svg.setAttribute('width',w); if (h) svg.setAttribute('height',h); svg.style.maxWidth = maxW; });
                                 window.removeEventListener('afterprint', cleanup);
                             };
                             window.addEventListener('afterprint', cleanup);
@@ -780,12 +814,14 @@
                         .disc-routes-table .rt-details { flex:1 1 auto; display:flex; flex-direction:column; justify-content:center; gap:.15rem; min-width:0; }
                         .disc-routes-table .rt-row1 { display:flex; gap:.4rem; align-items:baseline; flex-wrap:nowrap; }
                         .disc-routes-table .rt-row2 { font-size:.62rem; color:#333; font-style:italic; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-                        .disc-routes-table .rt-name { flex:1 1 auto; font-size:.7rem; font-weight:600; line-height:1.05; overflow:hidden; text-overflow:ellipsis; }
-                        /* Line number chip now positioned in the upper-right corner of each cell */
+                        .disc-routes-table .rt-name { flex:1 1 auto; min-width:0; font-size:.7rem; font-weight:600; line-height:1.05; overflow:hidden; text-overflow:ellipsis; overflow-wrap:anywhere; }
+                        /* Line number chip sits at the right end of the first row (in flow, so it never covers the name) */
                         .disc-routes-table .rt-grade { 
-                            position:absolute; 
-                            top:2px; 
-                            right:4px; 
+                            order:2; 
+                            flex:0 0 auto; 
+                            margin-left:auto; 
+                            align-self:flex-start; 
+                            white-space:nowrap; 
                             font-size:.98rem; 
                             font-weight:700; 
                             color:#111; 
@@ -825,7 +861,7 @@
                             .disc-routes-table .rt-flex { gap:.3rem; }
                             .disc-routes-table .rt-name { font-size:.88rem; }
                             /* Fix: line number (stored in .rt-grade span) was effectively hidden in print due to a typo (.110rem -> 0.110rem). Set to readable size. */
-                            .disc-routes-table .rt-grade { font-size:1.25rem; font-weight:700; top:3pt; right:5pt; padding:0 .3rem; }
+                            .disc-routes-table .rt-grade { font-size:1.25rem; font-weight:700; padding:0 .3rem; }
                             .disc-routes-table .rt-row2 { font-size:.62rem; }
                             .disc-routes-table .rt-color-bar .color-chip-svg { filter:contrast(1.05) saturate(1.05); }
                             /* Optional: allow slightly larger chip in print for visibility (widened) */
@@ -860,6 +896,8 @@
                                                 /* controls-line flex container styles handled by utility classes */
                                                 /* Removed global spinner control styling (#disc-controls .spinner-*) */
                                                 #disc-controls .print-unit { min-width:90px; flex:0 0 90px; }
+                                                #disc-controls .diameter-unit { flex:0 0 auto; font-weight:500; white-space:nowrap; cursor:default; margin:0; }
+                                                #disc-controls .diameter-unit input { width:4.5rem; border:1px solid #c0c7cc; border-radius:.35rem; padding:.1rem .3rem; }
                                                 @media (max-width: 575.98px) {
                                                     #disc-controls .controls-line { gap:.55rem; }
                                                     #disc-controls .control-unit.spinner-unit { flex:1 1 auto; min-width:130px; }
