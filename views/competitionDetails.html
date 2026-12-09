@@ -37,6 +37,16 @@
                     </div>
                     <!-- instructions -->
                     <div class="col-12 col-md-6">
+                        <div id="competition-staff" class="mb-3 d-none">
+                            <div id="competition-admins-section" class="mb-2 d-none">
+                                <h6 class="mb-1" data-translate-key="competition_admins_label">Crew</h6>
+                                <div id="competition-admins" class="d-flex flex-wrap gap-2"></div>
+                            </div>
+                            <div id="competition-scorers-section" class="d-none">
+                                <h6 class="mb-1"><i class="bi bi-clipboard-check me-1"></i><span data-translate-key="competition_scorers_label">Scorers</span></h6>
+                                <div id="competition-scorers" class="d-flex flex-wrap gap-2"></div>
+                            </div>
+                        </div>
                         <pre id="competition-instructions" style="font-family: Arial, Helvetica, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; background-color: #f9f9f9; padding: 10px; border-radius: 5px;"></pre>
                     </div>
                     <!-- qr code -->
@@ -92,6 +102,46 @@
             });
         })
         .catch(err => console.error('Failed to load competition', err));
+
+    function staffChip(user) {
+        const chip = document.createElement('span');
+        chip.className = 'd-inline-flex align-items-center border rounded-pill pe-2 bg-light';
+        const img = document.createElement('img');
+        img.referrerPolicy = 'no-referrer';
+        img.loading = 'lazy';
+        img.onerror = function() { this.onerror = null; this.src = '/public/images/favicon.png'; };
+        img.src = user.pictureurl || '/public/images/favicon.png';
+        img.alt = '';
+        img.width = 28;
+        img.height = 28;
+        img.className = 'rounded-circle me-2';
+        chip.appendChild(img);
+        chip.appendChild(document.createTextNode(`${user.firstname || ''} ${user.lastname || ''}`.trim()));
+        return chip;
+    }
+
+    function renderStaff(listId, sectionId, users) {
+        if (!users.length) return false;
+        document.getElementById(listId).replaceChildren(...users.map(staffChip));
+        document.getElementById(sectionId).classList.remove('d-none');
+        return true;
+    }
+
+    // Same role split as the competition admin page: edit_competition => admin, update_routes => scorer
+    fetch(`/api1/competition/${encodeURIComponent(competitionId)}/admins`)
+        .then(r => r.ok ? r.json() : [])
+        .then(users => {
+            if (!Array.isArray(users)) return;
+            const general = u => (u.permissions && u.permissions.general) || [];
+            const admins = users.filter(u => general(u).includes('edit_competition'));
+            const scorers = users.filter(u => !general(u).includes('edit_competition') && general(u).includes('update_routes'));
+            const shownAdmins = renderStaff('competition-admins', 'competition-admins-section', admins);
+            const shownScorers = renderStaff('competition-scorers', 'competition-scorers-section', scorers);
+            if (shownAdmins || shownScorers) {
+                document.getElementById('competition-staff').classList.remove('d-none');
+            }
+        })
+        .catch(err => console.error('Failed to load competition staff', err));
 })();
 </script>
 

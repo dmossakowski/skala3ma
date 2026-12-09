@@ -1037,7 +1037,11 @@ if __name__ == '__main__':
     # setting debug=True is not needed with vscode
     # after initial start the app server starts again with line:
     #     Restarting with stat 
-    app.run(host='0.0.0.0', port=3000, threaded=True, debug=True, ssl_context=('cert.pem', 'key.pem'),
+    # Prefer a locally trusted mkcert cert (see dev/TESTING.md); fall back to the old self-signed pair
+    ssl_cert = os.getenv('SKALA_SSL_CERT') or ('127.0.0.1+2.pem' if os.path.exists('127.0.0.1+2.pem') else 'cert.pem')
+    ssl_key = os.getenv('SKALA_SSL_KEY') or ('127.0.0.1+2-key.pem' if os.path.exists('127.0.0.1+2-key.pem') else 'key.pem')
+    print(f"Serving https://localhost:3000 with certificate {ssl_cert}")
+    app.run(host='0.0.0.0', port=3000, threaded=True, debug=True, ssl_context=(ssl_cert, ssl_key),
             request_handler=NoKeepAliveHandler)
 
  

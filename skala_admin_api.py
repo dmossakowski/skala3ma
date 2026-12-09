@@ -802,6 +802,69 @@ def admin_delete_competition_row(comp_id):
     return jsonify({'success': True})
 
 
+# ============= Users Table (raw) =============
+
+@skala_admin_api.route('/users', methods=['GET'])
+@admin_required
+def admin_list_users():
+    """List climbers table rows; optional ?q= matches raw jsondata, id or email (LIKE)."""
+    rows = skala_db.admin_list_user_rows((request.args.get('q') or '').strip() or None)
+    return jsonify({
+        'success': True,
+        'rows': rows,
+        'column_map': {'email': 'email'},
+    })
+
+
+@skala_admin_api.route('/users/<user_id>', methods=['GET'])
+@admin_required
+def admin_get_user_row(user_id):
+    row, references = skala_db.admin_get_user_row(user_id)
+    if row is None:
+        return jsonify({'success': False, 'error': 'not_found'}), 404
+    return jsonify({'success': True, 'row': row, 'references': references})
+
+
+@skala_admin_api.route('/users/<user_id>', methods=['PUT'])
+@admin_required
+def admin_update_user_row(user_id):
+    """Raw update by row id. JSON body: {columns: {name: value|null}, jsondata: "<json string>"|null}."""
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'invalid_body'}), 400
+    columns = data.get('columns') or {}
+    jsondata = data.get('jsondata')
+    if not isinstance(columns, dict) or (jsondata is not None and not isinstance(jsondata, str)):
+        return jsonify({'success': False, 'error': 'invalid_body'}), 400
+    try:
+        updated = skala_db.admin_update_user_row(user_id, columns, jsondata)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': 'invalid_data', 'message': str(e)}), 400
+    if not updated:
+        return jsonify({'success': False, 'error': 'not_found'}), 404
+    logging.info(f"Admin {session.get('email')} raw-updated user {user_id} columns={list(columns)} jsondata={'yes' if jsondata is not None else 'no'}")
+    row, references = skala_db.admin_get_user_row(user_id)
+    return jsonify({'success': True, 'row': row, 'references': references})
+
+
+@skala_admin_api.route('/users/<user_id>', methods=['DELETE'])
+@admin_required
+def admin_delete_user_row(user_id):
+    """Deletes only the climbers row whose primary id equals user_id."""
+    row, _ = skala_db.admin_get_user_row(user_id)
+    if row is None:
+        return jsonify({'success': False, 'error': 'not_found'}), 404
+    current_user = skala_db.get_user_by_email(session.get('email'))
+    if current_user is not None and current_user.id == user_id:
+        return jsonify({'success': False, 'error': 'cannot_delete_self', 'message': 'You cannot delete your own account'}), 400
+    try:
+        deleted = skala_db.admin_delete_user_row(user_id)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': 'invalid_data', 'message': str(e)}), 400
+    logging.info(f"Admin {session.get('email')} deleted user row {user_id} (email column={row.get('email')!r}, rows={deleted})")
+    return jsonify({'success': True, 'deleted': deleted})
+
+
 # ============= Health Check =============
 
 @skala_admin_api.route('/health', methods=['GET'])

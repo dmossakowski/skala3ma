@@ -13,3 +13,6 @@ datadir
 node
 node_modules
 venv312
+
+# local mkcert certificates (see dev/TESTING.md)
+127.0.0.1+2*.pem

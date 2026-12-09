@@ -11,13 +11,9 @@
 
 
 
-<!-- Responsive controls: wide = single line (dropdown, min, max, print). Narrow = dropdown line + min/max/print line -->
 <div class="container-fluid mb-2" id="disc-controls-wrapper">
     <div id="disc-controls" class="disc-controls-block">
         <div class="controls-responsive">
-                    <div class="ctl dropdown-ctl">
-                        <select name="default_routes" class="form-select form-select-sm uniform-ctl" id="default_routes"></select>
-            </div>
                     <div class="ctl view-toggles d-flex align-items-center gap-2">
                         <label class="view-toggle-label" title="Color wheel"><input type="checkbox" id="toggle_color_disc" checked> <span>{{ reference_data['current_language'].camembert }}</span></label>
                         <label class="view-toggle-label" title="Info disc"><input type="checkbox" id="toggle_info_disc" checked> <span>{{ reference_data['current_language'].info_pie }}</span></label>
@@ -39,23 +35,6 @@
    
 
                    <script>
-                    (function(){
-                        const gymId = "{{ gym['id'] }}";
-                        const currentRoutesId = "{{ routes['id'] }}";
-                        const sel = document.getElementById('default_routes');
-                        if(sel){
-                            sel.innerHTML = '<option>Loading...</option>';
-                            apiFetch(`/api1/gym/${gymId}/routes/list`).then(r=>r.json()).then(list=>{
-                                if(!Array.isArray(list) || list.length===0){ sel.innerHTML = '<option>No route sets</option>'; sel.disabled=true; return; }
-                                sel.innerHTML = list.map(item=>{
-                                    const name = (item.name && item.name.trim()) ? item.name : ("Route Set " + item.id.substring(0,6));
-                                    const selected = item.id === currentRoutesId ? ' selected' : '';
-                                    return `<option value="${item.id}"${selected}>${name}</option>`;
-                                }).join('');
-                                sel.onchange = function(){ if(this.value){ window.location.href = `/gyms/${gymId}/${this.value}/discs`; } };
-                            }).catch(e=>{ console.warn('Failed to load route sets', e); sel.innerHTML='<option>Error loading</option>'; });
-                        }
-                    })();
                     // Disc visualization logic for gym routes
                     // Requirements implemented:
                     //  * Maintain original route order (sorted by line then routenum)
@@ -864,16 +843,12 @@
                                                                                                 /* Responsive layout container */
                                                                                                 #disc-controls .controls-responsive { display:flex; flex-wrap:nowrap; gap:.6rem; align-items:stretch; }
                                                                                                 #disc-controls .controls-responsive > .ctl { min-width:160px; }
-                                                                                                #disc-controls .controls-responsive .dropdown-ctl { display:flex; flex:1 1 auto; }
-                                                                                                #disc-controls .controls-responsive .dropdown-ctl select { width:100%; }
                                                                                                 /* Removed global spinners-group (min/max) */
                                                                                                 #disc-controls .controls-responsive .print-unit { flex:0 0 110px; display:flex; }
                                                                                                 /* Center min/max group on its line for narrow widths */
-                                                                                                /* Keep dropdown & print button on one line even on narrow screens */
                                                                                                 @media (max-width: 575.98px) {
                                                                                                     #disc-controls .controls-responsive { flex-wrap:wrap; gap:.4rem; }
-                                                                                                    #disc-controls .controls-responsive .dropdown-ctl { flex:1 1 0; min-width:0; }
-                                                                                                    #disc-controls .controls-responsive .view-toggles { order:10; flex:1 1 100%; justify-content:center; }
+                                                                                                    #disc-controls .controls-responsive .view-toggles { flex:1 1 auto; min-width:0; flex-wrap:wrap; }
                                                                                                     #disc-controls .controls-responsive .print-unit { flex:0 0 95px; }
                                                                                                 }
                                                 #disc-controls .uniform-ctl { background:#fff; border:1px solid #c0c7cc; border-radius:.55rem; box-shadow:0 1px 1px rgba(0,0,0,0.05) inset; height:40px; display:flex; align-items:center; padding:0 .6rem; }
@@ -924,13 +899,9 @@
                             body.print-discs-mode [id*='menu'] { display: none !important; }
                             /* Hide the first container (logo / header block) to avoid blank first page */
                             body.print-discs-mode .container-fluid:first-of-type { display: none !important; }
-                            /* Explicitly hide logo, gym name, and route selector if still present */
+                            /* Explicitly hide logo and gym name if still present */
                             body.print-discs-mode img[src*='/image/'][width],
-                            body.print-discs-mode h1.display-4,
-                            body.print-discs-mode select#default_routes,
-                            body.print-discs-mode label[for='default_routes'],
-                            body.print-discs-mode #default_routes { display: none !important; }
-                            body.print-discs-mode .row:has(#default_routes) { display: none !important; }
+                            body.print-discs-mode h1.display-4 { display: none !important; }
                             /* Hide print button itself */
                             body.print-discs-mode #print_discs_btn { display:none !important; }
                             body.print-discs-mode #discs-gallery { display: block; }
