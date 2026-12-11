@@ -114,6 +114,12 @@
             <label class="form-label" for="f_removed_date">{{ lang.route_removed_date or 'Removed date' }}</label>
             <input id="f_removed_date" type="date" class="form-control" disabled>
           </div>
+          <div class="col-12">
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="f_takedown_planned">
+              <label class="form-check-label" for="f_takedown_planned">{{ lang.route_takedown_planned or 'Scheduled for takedown' }}</label>
+            </div>
+          </div>
         </div>
         <div id="modalError" class="text-danger mt-3"></div>
       </div>
@@ -137,10 +143,11 @@
     removedLabel: {{ (lang.route_removed_badge or 'removed')|tojson }},
     removeLabel: {{ (lang.route_removed or 'Removed from the gym')|tojson }},
     restoreLabel: {{ (lang.route_restore or 'Back in the gym')|tojson }},
+    takedownLabel: {{ (lang.route_takedown_badge or 'coming down')|tojson }},
   };
   const GRADES = ['?','1','2','3','4a','4b','4c','5a','5a+','5b','5b+','5c','5c+','6a','6a+','6b','6b+',
                   '6c','6c+','7a','7a+','7b','7b+','7c','7c+','8a','8a+','8b','8b+','8c','8c+','9a','9a+','9b','9b+','9c'];
-  const FIELDS = ['id','routenum','line','color1','color2','colorfr','color_modifier','grade','name','openedby','opendate','notes','removed','removed_date'];
+  const FIELDS = ['id','routenum','line','color1','color2','colorfr','color_modifier','grade','name','openedby','opendate','notes','removed','removed_date','takedown_planned'];
 
   let routes = {{ (routes['routes'] or [])|tojson }};
   const $ = id => document.getElementById(id);
@@ -151,7 +158,7 @@
   // same route color image as component-routes
   const swatch = (r, w = '70px', h = '32px') =>
     getColorSVGDiv(safeColor(r.color1), safeColor(r.color2 || r.color1), r.color_modifier, w, h, r.grade || '?');
-  const pick = r => ({ ...Object.fromEntries(FIELDS.map(f => [f, r[f] ?? ''])), removed: !!r.removed });
+  const pick = r => ({ ...Object.fromEntries(FIELDS.map(f => [f, r[f] ?? ''])), removed: !!r.removed, takedown_planned: !!r.takedown_planned });
   const today = () => new Date().toLocaleDateString('en-CA');
 
   async function postJson(url, body) {
@@ -196,7 +203,9 @@
   function routeItem(r) {
     const el = document.createElement('div');
     el.className = 'list-group-item d-flex align-items-center gap-2 re-route' + (r.removed ? ' re-removed' : '');
-    const meta = [esc(r.openedby), esc(r.opendate)].filter(Boolean).join(' · ');
+    const takedown = r.takedown_planned
+      ? `<span class="text-warning-emphasis"><i class="bi bi-arrow-bar-down"></i> ${esc(cfg.takedownLabel)}</span>` : '';
+    const meta = [esc(r.openedby), esc(r.opendate), takedown].filter(Boolean).join(' · ');
     const removedBadge = r.removed
       ? `<span class="badge text-bg-secondary"><i class="bi bi-archive"></i> ${esc(cfg.removedLabel)}${r.removed_date ? ' ' + esc(r.removed_date) : ''}</span>`
       : '';
@@ -240,7 +249,7 @@
       id: '',
       routenum: String((after ? Number(after.routenum) : 0) + 0.5),
       line: '', color1: '', color2: '', color_modifier: 'solid', grade: '?', name: '',
-      openedby: '', opendate: '', notes: '', removed: false, removed_date: '',
+      openedby: '', opendate: '', notes: '', removed: false, removed_date: '', takedown_planned: false,
     };
     $('modalTitle').textContent = isNew ? cfg.addLabel : `#${base.routenum} ${base.name || ''}`;
     $('f_id').value = base.id || '';
@@ -257,6 +266,7 @@
     $('f_removed').checked = !!base.removed;
     $('f_removed_date').value = base.removed_date ?? '';
     $('f_removed_date').disabled = !base.removed;
+    $('f_takedown_planned').checked = !!base.takedown_planned;
     $('modalDeleteBtn').classList.toggle('d-none', isNew);
     $('modalDeleteBtn').classList.toggle('btn-outline-danger', !base.removed);
     $('modalDeleteBtn').classList.toggle('btn-outline-success', !!base.removed);
@@ -276,6 +286,7 @@
       color_modifier: modifier, grade: $('f_grade').value, name: $('f_name').value.trim(),
       openedby: $('f_openedby').value.trim(), opendate: $('f_opendate').value, notes: $('f_notes').value.trim(),
       removed: $('f_removed').checked, removed_date: $('f_removed').checked ? ($('f_removed_date').value || today()) : '',
+      takedown_planned: $('f_takedown_planned').checked,
     };
   }
 

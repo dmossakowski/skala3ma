@@ -560,6 +560,7 @@ def set_competition_route_selection(competition_id, routesid, route_ids, force=F
             # gym lifecycle flags do not belong in the competition copy (would hide the route if filtered)
             route.pop('removed', None)
             route.pop('removed_date', None)
+            route.pop('takedown_planned', None)
             if not row['missing']:
                 route['gym_routenum'] = route.get('routenum')
             selected.append(route)

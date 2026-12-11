@@ -162,6 +162,7 @@
                 <div class="form-row-heading">
                     <div id="route-notes">&nbsp;&nbsp;&nbsp;</div>
                 </div>
+                <div class="form-row-heading" id="route-takedown" style="display:none;"></div>
                 </div>
                 <div class="form-row-heading">
                   <!--button id='submitbutton' type="button" class="btn btn-info btn-lg" onclick="addActivityRoute()">I finished it</button-->
@@ -432,6 +433,11 @@
                           <label for="notes" data-translate-key="notes"></label>
                           <textarea id="notes" name="notes">très facile</textarea>  <!-- TODO revoir le texte ici ?-->
                         </div>
+
+                        <div class="form-row">
+                          <label for="takedown_planned" data-translate-key="route_takedown_planned">{{ reference_data['current_language'].route_takedown_planned or 'Scheduled for takedown' }}</label>
+                          <input type="checkbox" id="takedown_planned" name="takedown_planned">
+                        </div>
                       
 
                   <div class="form-row-heading row">
@@ -574,6 +580,8 @@
             document.getElementById('openedby').value = '';
             document.getElementById('opendate').value = '';
             document.getElementById('notes').value = '';
+            document.getElementById('takedown_planned').checked = false;
+            document.getElementById('route-takedown').style.display = 'none';
 
             document.getElementById('route-color1').style.background = greenColor;
            
@@ -644,7 +652,10 @@
             document.getElementById('openedby').value = data.openedby;
             document.getElementById('opendate').value = data.opendate;
             document.getElementById('notes').value = data.notes;
-
+            document.getElementById('takedown_planned').checked = !!data.takedown_planned;
+            var takedownEl = document.getElementById('route-takedown');
+            takedownEl.innerHTML = data.takedown_planned ? takedownBadgeHtml() : '';
+            takedownEl.style.display = data.takedown_planned ? '' : 'none';
 
             try {
               var svgDiv = getColorSVGDiv(
@@ -756,6 +767,31 @@
       
             <div class="col g-0">
 
+                <style>
+                  .skala-filter-btn {
+                    --bs-btn-color: var(--brand-accent, #29c05c);
+                    --bs-btn-border-color: var(--brand-accent, #29c05c);
+                    --bs-btn-hover-color: var(--brand-accent, #29c05c);
+                    --bs-btn-hover-bg: rgba(41,192,92,.1);
+                    --bs-btn-hover-border-color: var(--brand-accent, #29c05c);
+                    --bs-btn-active-color: #fff;
+                    --bs-btn-active-bg: var(--brand-accent, #29c05c);
+                    --bs-btn-active-border-color: var(--brand-accent, #29c05c);
+                    --bs-btn-focus-shadow-rgb: 41,192,92;
+                  }
+                </style>
+                <div class="d-flex flex-wrap align-items-center gap-2 mx-2 my-2">
+                <div id="takedown-filter" style="display:none;">
+                    <input class="btn-check" type="checkbox" autocomplete="off" id="takedownFilterToggle">
+                    <label class="btn btn-sm skala-filter-btn" for="takedownFilterToggle">
+                        <i class="bi bi-arrow-bar-down"></i> <span data-translate-key="route_takedown_filter">{{ reference_data['current_language'].route_takedown_filter or 'Coming down only' }}</span></label>
+                </div>
+                <div id="recent-filter" style="display:none;">
+                    <input class="btn-check" type="checkbox" autocomplete="off" id="recentFilterToggle">
+                    <label class="btn btn-sm skala-filter-btn" for="recentFilterToggle">
+                        <i class="bi bi-stars"></i> <span data-translate-key="route_recent_filter">{{ reference_data['current_language'].route_recent_filter or 'New routes' }}</span></label>
+                </div>
+                </div>
                 <div id="tabulator-table"></div>
             </div>
         </div>
@@ -1068,6 +1104,46 @@
             encompassingDiv+ "</span>";
       }
     
+      // rendered by Tabulator after replaceTranslations() ran, so translate here
+      function takedownBadgeHtml(){
+        var label = getTranslation('route_takedown_badge');
+        if (label === 'route_takedown_badge') label = {{ (reference_data['current_language'].route_takedown_badge or 'coming down')|tojson }};
+        return '<span class="badge text-bg-warning"><i class="bi bi-arrow-bar-down"></i> ' + escapeSectorHtml(label) + '</span>';
+      }
+
+      var RECENT_ROUTE_DAYS = 90;
+
+      // opendate is YYYY-MM-DD from the editor; legacy free-text dates ("oct.-19") never count as recent
+      function isRecentRoute(data){
+        var opened = String((data && data.opendate) || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(opened)) return false;
+        var cutoff = new Date(Date.now() - RECENT_ROUTE_DAYS * 864e5).toLocaleDateString('en-CA');
+        return opened >= cutoff;
+      }
+
+      // each toggle is only shown when at least one route matches it (or it is already on)
+      function updateRouteFilterVisibility(){
+        [['takedown-filter', 'takedownFilterToggle', r => r.takedown_planned],
+         ['recent-filter', 'recentFilterToggle', isRecentRoute]].forEach(([boxId, toggleId, match]) => {
+          var box = document.getElementById(boxId);
+          if (!box) return;
+          var any = (routes || []).some(r => r && match(r));
+          box.style.display = any || document.getElementById(toggleId).checked ? 'block' : 'none';
+        });
+      }
+
+      document.getElementById('takedownFilterToggle').addEventListener('change', function(e){
+        if (!table) return;
+        if (e.target.checked) table.addFilter('takedown_planned', '=', true);
+        else table.removeFilter('takedown_planned', '=', true);
+      });
+
+      document.getElementById('recentFilterToggle').addEventListener('change', function(e){
+        if (!table) return;
+        if (e.target.checked) table.addFilter(isRecentRoute);
+        else table.removeFilter(isRecentRoute);
+      });
+
       function renderTabulatorTable(routesA)
       {
         useSectors = routesTableConfig.groupBy === 'line' && hasSectors();
@@ -1140,7 +1216,12 @@
           },
           {title: "{{ reference_data['current_language'].route_opened_date}}", field: "opendate", "responsive": 0, minWidth:10},
           
-          {title: "{{ reference_data['current_language'].route_name }}", field: "name", "responsive": 0 , minWidth:10},
+          {title: "{{ reference_data['current_language'].route_name }}", field: "name", "responsive": 0 , minWidth:10,
+            formatter:function(cell){
+                var name = escapeSectorHtml(cell.getValue());
+                return cell.getRow().getData().takedown_planned ? name + ' ' + takedownBadgeHtml() : name;
+            },
+          },
           /*{title: "Difficulty", field: "difficulty_rating", "responsive": 0 , minWidth:10, formatter:"star", formatterParams:{
             stars:5,
             }},*/
@@ -1237,6 +1318,7 @@
           }*/
 
         printTable = document.getElementById("print-table");
+        updateRouteFilterVisibility();
         if (printTable !== null)
         {
             printTable.addEventListener("click", function(){
@@ -1309,6 +1391,7 @@
           
           const notes = document.getElementById('notes').value;
           formData['notes'] = notes;
+          formData['takedown_planned'] = document.getElementById('takedown_planned').checked;
 
             formData['route_finish_status'] = routeFinishStatus;
 
@@ -1441,6 +1524,7 @@
                 showAlert('routes_saved', 'success')
                 //renderTabulatorTable(routes);
                 table.updateOrAddData(routes);
+                updateRouteFilterVisibility();
 
                 hideModal()
       

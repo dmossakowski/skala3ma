@@ -2890,6 +2890,11 @@ def route_save(gymid, routesid):
         routedata['removed'] = removed
         routedata['removed_date'] = (routedata.get('removed_date') or datetime.now().strftime('%Y-%m-%d')) if removed else ''
 
+    # informational: route will come down at the next maintenance session (kept even after removal)
+    if 'takedown_planned' in routedata:
+        takedown = routedata.get('takedown_planned')
+        routedata['takedown_planned'] = takedown.strip().lower() in ('true', '1', 'yes', 'on') if isinstance(takedown, str) else bool(takedown)
+
     routenum = str(routedata.get('routenum', ''))
     existing_idx = next((i for i, r in enumerate(routes) if r.get('id') == routedata['id']), None)
 
