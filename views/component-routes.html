@@ -126,7 +126,9 @@
 
 
         
-        <!-- modal dialog to show route details for information and editing-->
+        <script src="/public/js/route-editor.js"></script>
+
+        <!-- modal dialog to show route details and rating; editing opens the shared route editor -->
         <div id="modal" class="modal-container">
 
             <div id="modal-box" class="modal-box ">
@@ -314,145 +316,6 @@
     <!-- end user rating -->
 
 
-            <!-- edit route ui (name, rating, colors, etc.) opens when clicking the edit button -->
-                    <div id="editContent" style="display: none">
-
-                         <div class="form-row">
-                          <input type="hidden" id="routeid" name="routeid" value="">
-                          
-                        </div>
-                      
-                        <div class="form-row">
-                          <!--label for="routenum"><script>document.write(getTranslation('route_num'))</script>:</label-->
-                          <input type="hidden" id="routenum" name="routenum" value="1">
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="line" data-translate-key="line"></label>
-                          <input type="text" id="line" name="line" value="1">
-                        </div>
-                      
-                        <div class="form-row">
-                          <input type="hidden" id="colorfr" name="colorfr" value="#2e8b57">
-                        </div>
-                      
-                        <div class="form-row">
-                            <div class="col col-sm-2">
-                          <label for="color1" data-translate-key="color1"></label>
-                           </div>
-                           <div class="col col-lg-3">
-                          <input id="color1"  type="color"  
-                          style="background-color: transparent; border:0; outline: none; padding:0px; height: 35px; width: 90%;"  >
-                          </div>
-                             <div id="color2label" class="col col-sm-2">
-                               <label for="color2" data-translate-key="color2"></label>
-                             </div>
-                             <div id="color2input" class="col col-lg-3">
-                               <input id="color2" type="color"
-                                      style="background-color: transparent; border:0; outline: none; padding:0px; height: 35px; width: 90%; " >
-                            
-                           </div>
-
-                              </input>
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="color_modifier" data-translate-key="color_modifier"></label>
-                          
-                          <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="color_modifier" id="color_modifier_solid" value="solid">
-                            <label class="form-check-label" for="color_modifier_solid" data-translate-key="solid"></label>
-                          </div>
-                          <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="color_modifier" id="color_modifier_marble" value="marble">
-                            <label class="form-check-label" for="color_modifier_marble" data-translate-key="marble"></label>
-                          </div>
-                          
-
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="grade" data-translate-key="grade"></label>
-                          <select id="grade" name="grade">
-                            <option value="?">?</option>
-                            <option value="1">1</option>
-                            <option value="2">2</option>
-                            <option value="3">3</option>
-                            <option value="4a">4a</option>
-                            <option value="4b">4b</option>
-                            <option value="4c">4c</option>
-                            <option value="5a">5a</option>
-                            <option value="5a+">5a+</option>
-                            <option value="5b">5b</option>
-                            <option value="5b+">5b+</option>
-                            <option value="5c">5c</option>
-                            <option value="5c+">5c+</option>
-                            <option value="6a">6a</option>
-                            <option value="6a+">6a+</option>
-                            <option value="6b">6b</option>
-                            <option value="6b+">6b+</option>
-                            <option value="6c">6c</option>
-                            <option value="6c+">6c+</option>
-                            <option value="7a">7a</option>
-                            <option value="7a+">7a+</option>
-                            <option value="7b">7b</option>
-                            <option value="7b+">7b+</option>
-                            <option value="7c">7c</option>
-                            <option value="7c+">7c+</option>
-                            <option value="8a">8a</option>
-                            <option value="8a+">8a+</option>
-                            <option value="8b">8b</option>
-                            <option value="8b+">8b+</option>
-                            <option value="8c">8c</option>
-                            <option value="8c+">8c+</option>
-                            <option value="9a">9a</option>
-                            <option value="9a+">9a+</option>
-                            <option value="9b">9b</option>
-                            <option value="9b+">9b+</option>
-                            <option value="9c">9c</option>
-                          </select>
-                          
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="name" data-translate-key="route_name"></label>
-                          <input type="text" id="name" name="name" value="">
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="openedby" data-translate-key="route_opened_by"></label>
-                          <input type="text" id="openedby" name="openedby" value="">
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="opendate" data-translate-key="route_opened_date"></label>
-                          <input type="date" id="opendate" name="opendate" value="">
-                        </div>
-                      
-                        <div class="form-row">
-                          <label for="notes" data-translate-key="notes"></label>
-                          <textarea id="notes" name="notes">très facile</textarea>  <!-- TODO revoir le texte ici ?-->
-                        </div>
-
-                        <div class="form-row">
-                          <label for="takedown_planned" data-translate-key="route_takedown_planned">{{ reference_data['current_language'].route_takedown_planned or 'Scheduled for takedown' }}</label>
-                          <input type="checkbox" id="takedown_planned" name="takedown_planned">
-                        </div>
-                      
-
-                  <div class="form-row-heading row">
-                    
-                    
-                    <button id='submitbutton' type="button" class="btn btn-success btn-lg" onclick="saveLine()"><span data-translate-key="save"></span></button>&nbsp;
-                  
-                  <!--button id='cancelbutton' type="button" class="btn btn-info" onclick="hideModal()"><script>document.write(getTranslation('cancel'))</script></button-->
-                    </div>    
-                    <!--div class="form-row-heading">
-                  <button id='closebutton' type="button" class="btn btn-info" onclick="addBefore()"><span data-translate-key="add_before"></span></button>&nbsp;
-                  <button id='submitbutton' type="button" class="btn btn-info" onclick="addAfter()"><span data-translate-key="add_after"></span></button>
-                    </div-->    <div class="form-row row"></div>
-                     <button id='deletebutton' type="button" class="btn btn-danger btn-sm" onclick="deleteContent()">{{reference_data['current_language'].remove}} {{reference_data['current_language'].route}}</button>
-                 </div>
                 </div>
                 
             </div>
@@ -475,7 +338,6 @@
 
             // Get the modal dialog container
             var modal = document.getElementById("modal");
-            var editDiv = document.getElementById('editContent');
             var mainModalMenuDiv = document.getElementById('mainModalMenu');
             var modalBoxDiv = document.getElementById('modal-box');
             var routeRatingDiv = document.getElementById('route-rating-div');
@@ -483,30 +345,11 @@
             var mod_type;
             var isLoggedIn = false;
 
-
-
-            function showEditDiv(){
-                mainModalMenuDiv.style.display='none'
-                editDiv.style.display='block';
-            }
-
+            // route editing uses the shared dialog from /public/js/route-editor.js
             function editContent(){
-                mod_type='save'
-                showEditDiv();
-                hideRatigngUi();
+                hideModal();
+                RouteEditor.open(currentRow);
                 return false;
-            }
-
-
-            // marks the route as removed from the gym (kept in the routeset for competitions and activity history)
-            function deleteContent(){
-                const label = document.getElementById('deletebutton').textContent.trim();
-                if (!confirm(label + ' ' + (document.getElementById('name').value || '') + '?')) return;
-                mod_type='delete'
-                var data = JSON.parse(getFormData());
-                data.removed = true;
-                data.removed_date = new Date().toLocaleDateString('en-CA');
-                saveData(JSON.stringify(data))
             }
 
             // Function to display the modal dialog
@@ -515,7 +358,6 @@
                 showRatingUi();
                 mainModalMenuDiv.style.display='block'
                 
-                editDiv.style.display='none';
                 modal.style.display = 'block' ;
                 
             }
@@ -536,88 +378,12 @@
             }
         }
 
-        function hideRatigngUi()
-        {
-            document.getElementById('route-rating-div').style.display='none';
-        }
 
   
+        // new route inserted just before the current one
         function addBefore(){
-            mod_type='add_before';
-            clearModal();
-            hideRatigngUi();
-            showEditDiv();
-        }
-
-        function addAfter(){
-            mod_type='add_after';
-            clearModal();
-            hideRatigngUi();
-            showEditDiv();
-        }
-
-        function clearModal(){
-            document.getElementById('hidden_message').textContent='';
-            const greenColor = '#aaffaa';
-            document.getElementById('routeid').value = '';
-            if (mod_type == 'add_before'){
-                document.getElementById('routenum').value = currentRow.routenum-0.5;
-            }else if (mod_type == 'add_after'){
-                document.getElementById('routenum').value = parseInt(currentRow.routenum)+0.5;
-            }
-            document.getElementById('routenum').disabled = true;
-
-            //document.getElementById('line').value = '';
-            document.getElementById('colorfr').value = '#aaffaa';
-            document.getElementById('color1').value = '#aaffaa';
-            document.getElementById('color2').value = '#aaffaa';
-                        
-            //document.getElementById('color1-display').style.backgroundColor = '#aaffaa';
-            //document.getElementById('color_modifier').value = 'solid';
-            setColorModifier('solid');
-            document.getElementById('grade').value = '';
-            document.getElementById('name').value = '';
-            document.getElementById('openedby').value = '';
-            document.getElementById('opendate').value = '';
-            document.getElementById('notes').value = '';
-            document.getElementById('takedown_planned').checked = false;
-            document.getElementById('route-takedown').style.display = 'none';
-
-            document.getElementById('route-color1').style.background = greenColor;
-           
-            document.getElementById('route-name').innerHTML =  '';
-            
-            document.getElementById('route-routenum').innerHTML =  '';
-            document.getElementById('route-grade').innerHTML =  '';
-            modalBoxDiv.style.border="5px solid "+greenColor;
-            //document.getElementById('color1').style.backgroundColor = greenColor;
-        
-        }
-
-
-        function setColorModifier(color_modifier){
-            if (color_modifier == 'solid'){
-                
-                document.getElementById('color_modifier_solid').checked = true;
-            }else{
-                document.getElementById('color_modifier_marble').checked = true;
-            }
-            //document.getElementById('color_modifier').value = color_modifier;
-            //document.getElementById('color_modifier').checked = data.color_modifier=='solid';
-            //document.getElementById('color_modifier').checked = data.color_modifier=='solid';
-          updateColor2Visibility();
-            
-        }
-
-        function getColorModifierValue(){
-            color_modifier = ''
-            Array.from(  document.getElementsByName('color_modifier')   ).forEach((element,index) =>
-                {
-                       if (true === element.checked) {
-                        color_modifier= element.value;
-                    } 
-                });
-                return color_modifier;
+            hideModal();
+            RouteEditor.open(null, {routenum: Number(currentRow.routenum) - 1});
         }
 
 
@@ -634,25 +400,6 @@
             var backgroundColor = 'transparent'; // or any other color
             var hatchedBackground = `repeating-linear-gradient(45deg, ${hatchColor}, ${hatchColor} 15px, ${backgroundColor} 5px, ${backgroundColor} 20px)`;
             var average_user_grade = data.average_user_grade || '';
-            document.getElementById('routeid').value = data.id;
-            document.getElementById('routenum').value = data.routenum;
-            document.getElementById('line').value = data.line;
-            document.getElementById('colorfr').value = data.colorfr;
-            document.getElementById('color1').value = data.color1;
-            document.getElementById('color2').value = data.color2;
-            
-            
-            //document.getElementById('color1-display').style.backgroundColor = data.color1;
-            //document.getElementById('color_modifier').value = data.color_modifier;
-            setColorModifier(data.color_modifier);
-            updateColor2Visibility();
-            
-            document.getElementById('grade').value = data.grade;
-            document.getElementById('name').value = data.name;
-            document.getElementById('openedby').value = data.openedby;
-            document.getElementById('opendate').value = data.opendate;
-            document.getElementById('notes').value = data.notes;
-            document.getElementById('takedown_planned').checked = !!data.takedown_planned;
             var takedownEl = document.getElementById('route-takedown');
             takedownEl.innerHTML = data.takedown_planned ? takedownBadgeHtml() : '';
             takedownEl.style.display = data.takedown_planned ? '' : 'none';
@@ -709,36 +456,6 @@
             document.getElementById('grade_user').value = data.grade;
         }
 
-        
-        function colorChanged(tp){
-            var color = document.getElementById('color1').value;
-            //document.getElementById('route-color1').style.background = color;
-            
-            document.getElementById('color1').style.backgroundColor = color;
-            modalBoxDiv.style.border="5px solid "+color;
-            /*if (tp){
-                color.close();
-            }*/
-        } 
-
-        color1input = document.getElementById('color1');
-        color1input.addEventListener("input", colorChanged(0), false);
-        color1input.addEventListener("change", colorChanged(1), false);
-
-        // Show/hide color2 based on color modifier (marble requires two colors)
-        function updateColor2Visibility(){
-          try {
-            var val = getColorModifierValue();
-            var lbl = document.getElementById('color2label');
-            var inp = document.getElementById('color2input');
-            if (!lbl || !inp) return;
-            var show = (val === 'marble');
-            lbl.style.display = show ? 'block' : 'none';
-            inp.style.display = show ? 'block' : 'none';
-          } catch(e) { console.warn('updateColor2Visibility failed', e); }
-        }
-        document.getElementById('color_modifier_solid').addEventListener('change', updateColor2Visibility);
-        document.getElementById('color_modifier_marble').addEventListener('change', updateColor2Visibility);
 
     </script>
     
@@ -834,6 +551,11 @@
 
             // Merge default settings with user-provided settings
             routesTableConfig = { ...defaultConfig, ...userConfig };
+            RouteEditor.init({
+                gymid: routesTableConfig.gymid,
+                routesid: routesTableConfig.routeListId,
+                onSaved: onRoutesSaved
+            });
 
       // Show/hide edit controls based on config property
       const editControlsDiv = document.getElementById('edit-controls');
@@ -1349,110 +1071,16 @@
       }
 
 
+        // rating payload for the current route (route edits go through RouteEditor)
         function getFormData() {
-          const formData = {};
-
-          const routeid = document.getElementById('routeid').value;
-          //console.log('getFormData routeid '+routeid);
-          
-          formData['id'] = routeid;
-          
-          const routenum = document.getElementById('routenum').value;
-          formData['routenum'] = routenum;
-          
-          const line = document.getElementById('line').value;
-          formData['line'] = line;
-          
-          const colorfr = document.getElementById('colorfr').value;
-          formData['colorfr'] = colorfr;
-          
-          const color1 = document.getElementById('color1').value;
-          formData['color1'] = color1;
-
-          const color2 = document.getElementById('color2').value;
-          formData['color2'] = color2;
-          
-          //const colorModifier = document.getElementById('color_modifier').value;
-          const colorModifier = getColorModifierValue();
-          
-          formData['color_modifier'] = colorModifier;
-          
-          const grade = document.getElementById('grade').value;
-          formData['grade'] = grade;
-          
-          const name = document.getElementById('name').value;
-          formData['name'] = name;
-          
-          const openedBy = document.getElementById('openedby').value;
-          formData['openedby'] = openedBy;
-          
-          const openDate = document.getElementById('opendate').value;
-          formData['opendate'] = openDate;
-          
-          const notes = document.getElementById('notes').value;
-          formData['notes'] = notes;
-          formData['takedown_planned'] = document.getElementById('takedown_planned').checked;
-
-            formData['route_finish_status'] = routeFinishStatus;
-
-            const route_grade_user = document.getElementById('grade_user').value;
-            formData['grade_user'] = route_grade_user;
-            // Optional 0-3 star rating from route-rating-div (radio inputs)
-            const checkedStar = document.querySelector('#route-stars input[name="route_stars"]:checked');
-            if(checkedStar){
-              formData['route_stars'] = parseInt(checkedStar.value || '0');
-            } else {
-              formData['route_stars'] = 0;
-            }
-          
-            //const notes_user = document.getElementById('notes_user').value;
-            formData['notes_user'] = '';
-
-          const jsonData = JSON.stringify(formData);
-          
-          return jsonData;
-        }
-      
-      
-        function addRoute() {
-          const id = document.getElementById('routeid').value;
-          const routenum = parseInt(document.getElementById('routenum').value);
-          const line = document.getElementById('line').value;
-          const colorfr = document.getElementById('colorfr').value;
-          const color1 = document.getElementById('color1').value;
-          const color2 = document.getElementById('color2').value;
-          const color_modifier = document.getElementById('color_modifier').value;
-          const grade = document.getElementById('grade').value;
-          const name = document.getElementById('name').value;
-          const openedby = document.getElementById('openedby').value;
-          const opendate = document.getElementById('opendate').value;
-          const notes = document.getElementById('notes').value;
-      
-          const route = {
-            id,
-            routenum,
-            line,
-            colorfr,
-            color1,
-            color2,
-            color_modifier,
-            grade,
-            name,
-            openedby,
-            opendate,
-            notes
-          };
-      
-          // insert the new route into the array
-          routes.splice(routenum, 0, route);
-      
-          //console.log('Route added:', route);
-          //console.log('Routes array:', routes);
-        }
-
-        function saveLine() {
-            var data = getFormData();
-            saveData(data)
+          const checkedStar = document.querySelector('#route-stars input[name="route_stars"]:checked');
+          return JSON.stringify({
+            id: currentRow ? currentRow.id : '',
+            route_finish_status: routeFinishStatus,
+            grade_user: document.getElementById('grade_user').value,
+            route_stars: checkedStar ? parseInt(checkedStar.value || '0') : 0,
+            notes_user: ''
+          });
         }
 
         function addActivityRoute() {
@@ -1494,49 +1122,13 @@
           }
 
 
-        //mode: 'no-cors',
-        function saveData(inputData){
-            console.log('saving data '+mod_type)    
-            //fetch('/api1/gym/{{gymid}}/{{routesid}}/'+mod_type, {
-            apiFetch(`/api1/gym/${routesTableConfig.gymid}/${routesTableConfig.routeListId}/saveone`, {
-                method: 'POST',
-                headers: {
-                'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(inputData)
-            })
-            .then(response => {
-                
-                if (!response.ok) {
-                    //console.log('error response',response.json)
-                    //console.log(response.json)
-                    //return Promise.reject(response);
-                    throw new Error('Network response was not ok');
-                }
-                return response.json();
-            })
-            .then(data => {
-                //console.log('inputData:', inputData);
-                
-                // removed routes are hidden on this page
-                (data.routes || []).filter(r => r.removed).forEach(r => { if (table.getRow(r.id)) table.deleteRow(r.id); });
-                routes = (data.routes || []).filter(r => !r.removed)
-                showAlert('routes_saved', 'success')
-                //renderTabulatorTable(routes);
-                table.updateOrAddData(routes);
-                updateRouteFilterVisibility();
-
-                hideModal()
-      
-            })
-            .catch(error => {
-                console.error('catch error:', error);
-                document.getElementById('hidden_message').textContent="{{ reference_data['current_language']['error5315'] }}";
-
-                
-                
-            });
-            }
+        function onRoutesSaved(savedRoutes){
+            // removed routes are hidden on this page
+            savedRoutes.filter(r => r.removed).forEach(r => { if (table.getRow(r.id)) table.deleteRow(r.id); });
+            routes = savedRoutes.filter(r => !r.removed);
+            table.updateOrAddData(routes);
+            updateRouteFilterVisibility();
+        }
 
 
         function showStatusRequired(show){
