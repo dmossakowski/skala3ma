@@ -17,6 +17,7 @@ from copy import deepcopy
 import json
 import os
 import io
+import re
 import glob
 import random
 import uuid
@@ -24,6 +25,7 @@ import time
 from datetime import datetime, date, timedelta
 import competitionsEngine
 import gym_sectors as gym_sectors_lib
+import route_images
 import csv
 from functools import wraps
 from dataclasses import dataclass
@@ -1825,8 +1827,9 @@ def get_users_by_gym(gym_id):
 
 @skala_api_app.route('/users/search/')
 def get_all_users():
-    search_string = request.args.get('q')
-    if search_string is None or len(search_string) < 2 or not search_string.isalnum():
+    search_string = (request.args.get('q') or '').strip()
+    # allow names and email fragments (e.g. "luc.fsgt", "jean-luc")
+    if len(search_string) < 2 or not re.fullmatch(r"[\w.@+'-]+", search_string):
         return []
 
     users = skala_db.search_all_users(search_string=search_string)
@@ -2664,6 +2667,28 @@ def gym_sector_photo_upload(gymid):
     return jsonify(result)
 
 
+# multipart field 'file' = route color photo already cropped in the browser; the returned
+# img_id is stored as route['color_img'] on the next saveone
+@skala_api_app.route('/gym/<gymid>/routes/swatch', methods=['POST'])
+@session_or_jwt_required
+def route_swatch_upload(gymid):
+    user = competitionsEngine.get_user_by_email(session.get('email'))
+    gym = competitionsEngine.get_gym(gymid)
+    if not gym:
+        return jsonify({'error': 'gym_not_found'}), 404
+    if not competitionsEngine.can_edit_gym(user, gym):
+        return jsonify({'error': 'forbidden'}), 403
+
+    upload = request.files.get('file')
+    if upload is None:
+        return jsonify({'error': 'missing_file'}), 400
+    try:
+        img_id = route_images.save_route_swatch(upload.stream, UPLOAD_FOLDER)
+    except ValueError as e:
+        return jsonify({'error': 'invalid_image', 'message': str(e)}), 400
+    return jsonify({'img_id': img_id})
+
+
 @skala_api_app.route('/gym/<gymid>/')
 def gym_by_id_default_route(gymid):
 
@@ -2894,6 +2919,10 @@ def route_save(gymid, routesid):
     if 'takedown_planned' in routedata:
         takedown = routedata.get('takedown_planned')
         routedata['takedown_planned'] = takedown.strip().lower() in ('true', '1', 'yes', 'on') if isinstance(takedown, str) else bool(takedown)
+
+    # only swatches uploaded through route_swatch_upload may be referenced
+    if 'color_img' in routedata and not route_images.valid_swatch_id(routedata.get('color_img'), UPLOAD_FOLDER):
+        routedata['color_img'] = ''
 
     routenum = str(routedata.get('routenum', ''))
     existing_idx = next((i for i, r in enumerate(routes) if r.get('id') == routedata['id']), None)

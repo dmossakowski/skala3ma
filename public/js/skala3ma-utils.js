@@ -170,12 +170,13 @@ function getColorByBgColor(bgColor)
 
 
     
-function getColorSVGDiv(color1, color2, colorModifier, width, height, grade=''){
-    var svg = getColorSVG(color1, color2, colorModifier, grade, width, height);
+// colorImg = optional route swatch photo id (route.color_img); when set it is drawn instead of the colors
+function getColorSVGDiv(color1, color2, colorModifier, width, height, grade='', colorImg=''){
+    var svg = getColorSVG(color1, color2, colorModifier, grade, width, height, colorImg);
     return `<div style='padding:0;margin:0;width:${width};height:${height};border:0px solid black;'>${svg}</div>`;
 }
 
-function getColorSVG(color1, color2, colorModifier, grade='', width='90px', height='40px'){    
+function getColorSVG(color1, color2, colorModifier, grade='', width='90px', height='40px', colorImg=''){    
 
     //console.log(colorModifier);
     var svg = '';
@@ -185,7 +186,13 @@ function getColorSVG(color1, color2, colorModifier, grade='', width='90px', heig
     heightNum = parseFloat(height); if (isNaN(heightNum)) heightNum = 100;
     let bgSvg = `<svg width="${widthNum}" height="${heightNum}" viewBox="0 0 ${widthNum} ${heightNum}" xmlns="http://www.w3.org/2000/svg">\n<rect x="0" y="0" width="${widthNum}" height="${heightNum}" style="fill: ${color1}; stroke: ${color1};"/>`;
     // Overlay marble strokes if requested
-    if (colorModifier === 'marble') {
+    // blob: URLs are unsaved previews in the route editor
+    var imgHref = /^swatch_[0-9a-f]{32}\.webp$/.test(colorImg || '') ? `/image/${colorImg}?fallback=0`
+        : (/^blob:[\w:\/.\-]+$/.test(colorImg || '') ? colorImg : '');
+    if (imgHref) {
+        // color1 stays underneath as the placeholder while the photo loads
+        baseSvg = bgSvg + `<image href="${imgHref}" x="0" y="0" width="${widthNum}" height="${heightNum}" preserveAspectRatio="xMidYMid slice"/></svg>`;
+    } else if (colorModifier === 'marble') {
       //opposite_color = color2; //(Number(`0x1${color2.slice(1)}`) ^ 0xFFFFFF).toString(16).substr(1).toUpperCase()
       //console.log(opposite_color);
       stroke = color2; //getColorByBgColor(color)
@@ -279,6 +286,8 @@ function getColorSVG(color1, color2, colorModifier, grade='', width='90px', heig
             var backdropH = Math.floor(fontSize * 1.20);
         var backdropX = Math.floor(centerX - backdropW / 2);
         var backdropY = Math.floor(centerY - backdropH / 2);
+                // photos can be light or busy anywhere, so the grade gets a dark outline there
+                var textOutline = colorImg ? ` stroke="rgba(0,0,0,0.6)" stroke-width="${Math.max(1, fontSize / 12)}" paint-order="stroke"` : '';
                 var overlay = `<defs>
     <filter id="gradeShadow" x="-20%" y="-20%" width="140%" height="140%">
         <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="blur" />
@@ -289,7 +298,7 @@ function getColorSVG(color1, color2, colorModifier, grade='', width='90px', heig
         </feMerge>
     </filter>
 </defs>
-<text x="${centerX}" y="${centerY}" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="${fontSize}" font-weight="500" fill="${txtColor}" dominant-baseline="middle" filter="url(#gradeShadow)">${escaped}</text>`;
+<text x="${centerX}" y="${centerY}" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="${fontSize}" font-weight="500" fill="${txtColor}"${textOutline} dominant-baseline="middle" filter="url(#gradeShadow)">${escaped}</text>`;
                 baseSvg = baseSvg.replace('</svg>', overlay + '</svg>');
     }
     return baseSvg;

@@ -146,7 +146,7 @@
                        >
                    
             
-		<div align="center" class="route-color" data-color1="{{ route['color1'] }}" data-colormod="{{ route['color_modifier'] }}" data-grade="{{ route['grade']|default('') }}"></div>
+		<div align="center" class="route-color" data-color1="{{ route['color1'] }}" data-colormod="{{ route['color_modifier'] }}" data-colorimg="{{ route['color_img']|default('') }}" data-grade="{{ route['grade']|default('') }}"></div>
 
 			 
 
@@ -160,7 +160,7 @@
         var c2 = el.dataset.color2 || '#ccc';
 		var mod = el.dataset.colormod || '';
 		var grade = el.dataset.grade || '';
-		el.innerHTML = getColorSVGDiv(c1, c2, mod, '110px','40px', grade);
+		el.innerHTML = getColorSVGDiv(c1, c2, mod, '110px','40px', grade, el.dataset.colorimg || '');
 	});
 })();
 </script>

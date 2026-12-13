@@ -2,7 +2,8 @@
 // The frame (crop box) stays fixed and highlighted; the photo is dragged / pinched / wheel-zoomed under it.
 // Cropper.js is loaded on first use. Needs bootstrap-icons for the toolbar icons.
 // Usage:
-//   const result = await ImageCropper.open({ container, file, aspectRatio: 9/4, outputWidth: 180, outputHeight: 80 });
+//   const result = await ImageCropper.open({ container, file, aspectRatio: 9/4, outputWidth: 180, outputHeight: 80, enhance: true });
+//   // enhance = boost contrast/saturation of the output (gym lighting makes hold photos look dull)
 //   // result = { blob, canvas } or null when cancelled
 window.ImageCropper = (function () {
   const CROPPER_JS = { src: 'https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js',
@@ -56,6 +57,34 @@ window.ImageCropper = (function () {
     }
   }
 
+  // Makes colors pop: stretches luminance between the 1st and 99th percentile (limited, so a flat
+  // photo isn't turned into noise), then boosts saturation. Done per pixel because canvas
+  // ctx.filter isn't available in older Safari.
+  function enhanceCanvas(canvas, { saturation = 1.15, maxStretch = 1.6 } = {}) {
+    const ctx = canvas.getContext('2d');
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imageData.data;
+    const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) hist[Math.round(luma(d[i], d[i + 1], d[i + 2]))]++;
+    const total = d.length / 4;
+    const percentile = p => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * p) return v; } return 255; };
+    let lo = percentile(0.01), hi = percentile(0.99);
+    const range = Math.max(hi - lo, 255 / maxStretch);
+    const mid = (lo + hi) / 2;
+    lo = Math.max(0, mid - range / 2);
+    const scale = 255 / range;
+    const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = (d[i] - lo) * scale, g = (d[i + 1] - lo) * scale, b = (d[i + 2] - lo) * scale;
+      const y = luma(r, g, b);
+      d[i] = clamp(y + (r - y) * saturation);
+      d[i + 1] = clamp(y + (g - y) * saturation);
+      d[i + 2] = clamp(y + (b - y) * saturation);
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
   function loadImage(img, url) {
     return new Promise((resolve, reject) => {
       img.onload = () => resolve();
@@ -87,7 +116,7 @@ window.ImageCropper = (function () {
 </div>`;
   }
 
-  async function open({ container, file, aspectRatio = 9 / 4, outputWidth = 180, outputHeight = 80 }) {
+  async function open({ container, file, aspectRatio = 9 / 4, outputWidth = 180, outputHeight = 80, enhance = false }) {
     container.innerHTML = template();
     const q = sel => container.querySelector(sel);
     const img = q('.ic-img');
@@ -110,6 +139,7 @@ window.ImageCropper = (function () {
         if (!cropper) return;
         const canvas = cropper.getCroppedCanvas({ width: outputWidth, height: outputHeight,
           fillColor: '#ffffff', imageSmoothingEnabled: true, imageSmoothingQuality: 'high' });
+        if (enhance) enhanceCanvas(canvas);
         let blob = await canvasToBlob(canvas, 'image/webp', 0.85);
         // browsers that cannot encode WebP silently return PNG
         if (!blob || blob.type !== 'image/webp') blob = await canvasToBlob(canvas, 'image/jpeg', 0.9);

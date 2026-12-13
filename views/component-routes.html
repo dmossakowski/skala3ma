@@ -126,6 +126,7 @@
 
 
         
+        <script src="/public/js/image-cropper.js"></script>
         <script src="/public/js/route-editor.js"></script>
 
         <!-- modal dialog to show route details and rating; editing opens the shared route editor -->
@@ -411,7 +412,8 @@
                 data.color_modifier,
                 '90px',
                 '40px',
-                ''
+                '',
+                data.color_img
               );
               var target = document.getElementById('route-color1');
               if (target) {
@@ -817,7 +819,7 @@
       function lineGroupHeader(value, count, data, group){
         var colorDivs = "";
         for (let i = 0; i < count; i++) {
-            colorDivs += getColorSVGDiv(data[i].color1, data[i].color2, data[i].color_modifier, '55px', '26px',data[i].grade)+
+            colorDivs += getColorSVGDiv(data[i].color1, data[i].color2, data[i].color_modifier, '55px', '26px',data[i].grade, data[i].color_img)+
             `${data[i].average_user_grade||''}  &nbsp;&nbsp;&nbsp;`;
         }
         const encompassingDiv = `<div style="display: flex; gap: 3px;">${colorDivs}</div>`;
@@ -906,11 +908,11 @@
           {title: "{{ reference_data['current_language'].color }}", field: "color1", 
            "responsive": 0 , minWidth:10, 
            formatter:function(cell, formatterParams, onRendered){ 
-              return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px');
+              return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px', '', cell.getRow().getData().color_img);
             },
         
             formatterPrint:function(cell, formatterParams, onRendered){
-              return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px');
+              return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px', '', cell.getRow().getData().color_img);
             },
         },
 
@@ -957,7 +959,12 @@
             printFooter:"<h3></h3>", // set footer content on printed table
             printAsHtml:true,
             //printStyled:true, //copy Tabulator styling to HTML table
-            printRowRange:"all",
+            // "all" would print rows in stored (routenum) order, which is scattered across lines
+            printRowRange:function(){
+                return this.getRows().sort(function(a, b){
+                    return String(a.getData().line ?? '').localeCompare(String(b.getData().line ?? ''), undefined, {numeric:true, sensitivity:'base'});
+                });
+            },
             printConfig:{
                 //columnHeaders:false, //do not include column headers in printed table
                 columnGroups:false, //do not include column groups in column headers for printed table

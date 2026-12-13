@@ -408,7 +408,7 @@ def _route_line_order_key(route):
     return (_natural_key(route.get('line')), _routenum_key(route.get('gym_routenum', route.get('routenum'))))
 
 
-_route_compare_fields = ('line', 'grade', 'name', 'color1', 'color_modifier', 'openedby', 'opendate', 'notes')
+_route_compare_fields = ('line', 'grade', 'name', 'color1', 'color_modifier', 'color_img', 'openedby', 'opendate', 'notes')
 
 
 # ignores legacy/derived fields (colorfr, routenum) and color2 unless the route is marbled
