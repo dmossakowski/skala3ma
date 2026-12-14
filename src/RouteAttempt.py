@@ -38,6 +38,7 @@ class RouteAttempt:
     color2: str = ""
     grade: str = ""
     color_modifier: str = "solid"
+    color_img: str = ""
     name: str = ""
     openedby: str = ""
     opendate: str = ""
@@ -81,6 +82,7 @@ class RouteAttempt:
             color2=data.get('color2', ''),
             grade=data.get('grade', ''),
             color_modifier=data.get('color_modifier', 'solid'),
+            color_img=data.get('color_img', '') or '',
             name=data.get('name', ''),
             openedby=data.get('openedby', ''),
             opendate=data.get('opendate', ''),
@@ -112,6 +114,7 @@ class RouteAttempt:
             'color2': self.color2,
             'grade': self.grade,
             'color_modifier': self.color_modifier,
+            'color_img': self.color_img,
             'name': self.name,
             'openedby': self.openedby,
             'opendate': self.opendate,

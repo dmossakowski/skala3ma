@@ -802,19 +802,29 @@ def search_all_users(search_string):
     db = lite.connect(COMPETITIONS_DB)
     cursor = db.cursor()
 
+    fields = ["lower(trim(json_extract(jsondata, '$.fullname')))",
+              "lower(trim(json_extract(jsondata, '$.firstname')))",
+              "lower(trim(json_extract(jsondata, '$.lastname')))",
+              "lower(trim(json_extract(jsondata, '$.nick')))",
+              "lower(trim(email))"]
+    term = search_string.strip().lower()
+    escaped = term.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+    # Rank exact matches (or exact email local part) first, then prefixes, so that
+    # short names like "Luc" are not pushed out of the result limit by "Lucas"/"Lucie".
     query = '''
     SELECT id, email, jsondata, added_at FROM ''' + USERS_TABLE + '''
-    WHERE (lower(trim(json_extract(jsondata, '$.fullname'))) LIKE lower(trim(?))
-    OR lower(trim(json_extract(jsondata, '$.firstname'))) LIKE lower(trim(?))
-    OR lower(trim(json_extract(jsondata, '$.lastname'))) LIKE lower(trim(?))
-    OR lower(trim(json_extract(jsondata, '$.nick'))) LIKE lower(trim(?)))
-    OR lower(trim(email)) LIKE lower(trim(?))
+    WHERE (''' + ' OR '.join(f"{f} LIKE :contains ESCAPE '\\'" for f in fields[:4]) + ''')
+    OR ''' + fields[4] + ''' LIKE :contains ESCAPE '\\'
     AND json_extract(jsondata, '$.is_confirmed') = true
+    ORDER BY CASE
+        WHEN ''' + ' OR '.join(f"{f} = :term" for f in fields) + ''' OR ''' + fields[4] + ''' LIKE :prefix || '@%' ESCAPE '\\' THEN 0
+        WHEN ''' + ' OR '.join(f"{f} LIKE :prefix || '%' ESCAPE '\\'" for f in fields) + ''' THEN 1
+        ELSE 2 END
     LIMIT 10;
     '''
-    
-    search_pattern = f'%{search_string}%'
-    rows = cursor.execute(query, [search_pattern, search_pattern, search_pattern, search_pattern, search_pattern])
+
+    rows = cursor.execute(query, {'contains': f'%{escaped}%', 'prefix': escaped, 'term': term})
     
     users = []
     if rows is not None:

@@ -134,7 +134,7 @@
   const safeColor = c => /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#cccccc';
   // same route color image as component-routes
   const swatch = r =>
-    getColorSVGDiv(safeColor(r.color1), safeColor(r.color2 || r.color1), r.color_modifier, '70px', '32px', r.grade || '?');
+    getColorSVGDiv(safeColor(r.color1), safeColor(r.color2 || r.color1), r.color_modifier, '70px', '32px', r.grade || '?', r.color_img);
 
   const selected = new Set(rows.filter(x => x.in_competition).map(x => x.key));
   const initial = new Set(selected);

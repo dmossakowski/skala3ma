@@ -216,10 +216,10 @@ function renderTabulatorTable(routesA) {
         {title: "{{ reference_data['current_language'].color }}", field: "color1", 
             responsive: 2, minWidth:10, 
             formatter:function(cell, formatterParams, onRendered){ 
-                return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px');
+                return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px', '', cell.getRow().getData().color_img);
             },
             formatterPrint:function(cell, formatterParams, onRendered){
-                return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px');
+                return getColorSVGDiv(cell.getValue(), cell.getRow().getData().color2, cell.getRow().getData().color_modifier, '90px', '40px', '', cell.getRow().getData().color_img);
             },
         },
         {title:"{{ reference_data['current_language'].grade}}", field:"grade", responsive: 3},

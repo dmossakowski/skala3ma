@@ -98,8 +98,8 @@
     let timer;
     search.addEventListener('input', () => {
         clearTimeout(timer);
-        // the search endpoint only accepts a single alphanumeric word
-        const word = search.value.trim().split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, ''))
+        // the search endpoint only accepts a single word (letters, digits and email characters)
+        const word = search.value.trim().split(/\s+/).map(w => w.replace(/[^\p{L}\p{N}_.@+'-]/gu, ''))
             .sort((x, y) => y.length - x.length)[0] || '';
         if (word.length < 2) { suggestions.innerHTML = ''; return; }
         timer = setTimeout(async () => {

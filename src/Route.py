@@ -20,6 +20,7 @@ class Route:
     color2: str = ""            # Secondary color (unused currently)
     grade: str = ""             # Difficulty grade (e.g. '6b')
     color_modifier: str = "solid"  # Pattern modifier ('solid', 'marble', etc.)
+    color_img: str = ""         # Swatch photo id (route_images), shown instead of the colors
     name: str = ""              # Human readable name
     openedby: str = ""          # Setter name
     opendate: str = ""          # Date opened (string format retained)
@@ -48,6 +49,7 @@ class Route:
             'color2': self.color2,
             'grade': self.grade,
             'color_modifier': self.color_modifier,
+            'color_img': self.color_img,
             'name': self.name,
             'openedby': self.openedby,
             'opendate': self.opendate,
@@ -66,6 +68,7 @@ class Route:
             color2=data.get('color2', ''),
             grade=data.get('grade', ''),
             color_modifier=data.get('color_modifier', 'solid'),
+            color_img=data.get('color_img', '') or '',
             name=data.get('name', ''),
             openedby=data.get('openedby', ''),
             opendate=data.get('opendate', ''),
