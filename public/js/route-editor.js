@@ -29,8 +29,9 @@ window.RouteEditor = (function () {
     const fallback = { line: 'Line', grade: 'Grade', route_name: 'Name', color: 'Color', solid: 'solid', marble: 'marble',
       route_opened_by: 'Opened by', route_opened_date: 'Date', notes: 'Notes', route_removed: 'Removed from the gym',
       route_removed_date: 'Removed date', route_takedown_planned: 'Scheduled for takedown', cancel: 'Cancel', save: 'Save',
-      photo_take: 'Take photo', photo_choose: 'Choose photo', photo_remove: 'Remove photo',
-      photo_hint: 'A close-up photo of a hold shows the real color and texture.' };
+      photo: 'Photo', photo_take: 'Take photo', photo_choose: 'Choose photo', photo_remove: 'Remove photo',
+      photo_hint: 'A close-up photo of a hold shows the real color and texture.',
+      photo_color_fallback: 'The photo is shown when set; this color is the backup.' };
     const L = key => esc(t(key, fallback[key]));
     return `
 <div class="modal fade" id="routeModal" tabindex="-1" aria-hidden="true">
@@ -59,25 +60,43 @@ window.RouteEditor = (function () {
             <input id="f_name" type="text" class="form-control">
           </div>
           <div class="col-12" id="f_color_section">
-            <label class="form-label d-block">${L('color')}</label>
-            <div class="btn-group mb-2" role="group">
-              <input type="radio" class="btn-check" name="f_modifier" id="f_mod_solid" value="solid">
-              <label class="btn btn-outline-secondary" for="f_mod_solid">${L('solid')}</label>
-              <input type="radio" class="btn-check" name="f_modifier" id="f_mod_marble" value="marble">
-              <label class="btn btn-outline-secondary" for="f_mod_marble">${L('marble')}</label>
+            <ul class="nav nav-tabs mb-3" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" id="f_tab_color" data-tab="color" role="tab"><i class="bi bi-palette"></i> ${L('color')}</button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" id="f_tab_photo" data-tab="photo" role="tab"><i class="bi bi-camera"></i> ${L('photo')}</button>
+              </li>
+            </ul>
+            <div id="f_pane_color" role="tabpanel">
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <span id="f_color_preview" style="line-height:0"></span>
+                <div class="btn-group" role="group">
+                  <input type="radio" class="btn-check" name="f_modifier" id="f_mod_solid" value="solid">
+                  <label class="btn btn-outline-secondary" for="f_mod_solid">${L('solid')}</label>
+                  <input type="radio" class="btn-check" name="f_modifier" id="f_mod_marble" value="marble">
+                  <label class="btn btn-outline-secondary" for="f_mod_marble">${L('marble')}</label>
+                </div>
+                <div class="d-flex gap-2">
+                  <input id="f_color1" type="color" class="form-control form-control-color" style="width:3.5rem;height:2.5rem">
+                  <input id="f_color2" type="color" class="form-control form-control-color" style="width:3.5rem;height:2.5rem">
+                </div>
+              </div>
+              <div id="f_color_fallback_hint" class="form-text d-none">${L('photo_color_fallback')}</div>
             </div>
-            <div class="d-flex gap-3">
-              <input id="f_color1" type="color" class="form-control form-control-color" style="width:4rem;height:3rem">
-              <input id="f_color2" type="color" class="form-control form-control-color" style="width:4rem;height:3rem">
+            <div id="f_pane_photo" role="tabpanel" class="d-none">
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <span id="f_photo_preview" style="line-height:0;cursor:pointer"></span>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" id="f_photo_take" class="btn btn-outline-primary d-none"><i class="bi bi-camera"></i> ${L('photo_take')}</button>
+                  <button type="button" id="f_photo_choose" class="btn btn-outline-primary"><i class="bi bi-image"></i> ${L('photo_choose')}</button>
+                  <button type="button" id="f_photo_remove" class="btn btn-outline-danger d-none" title="${L('photo_remove')}" aria-label="${L('photo_remove')}"><i class="bi bi-trash"></i></button>
+                </div>
+              </div>
+              <input type="file" id="f_photo_camera" accept="image/*" capture="environment" class="d-none">
+              <input type="file" id="f_photo_file" accept="image/*" class="d-none">
+              <div class="form-text">${L('photo_hint')}</div>
             </div>
-            <div class="d-flex flex-wrap gap-2 mt-2">
-              <button type="button" id="f_photo_take" class="btn btn-outline-primary d-none"><i class="bi bi-camera"></i> ${L('photo_take')}</button>
-              <button type="button" id="f_photo_choose" class="btn btn-outline-primary"><i class="bi bi-image"></i> ${L('photo_choose')}</button>
-              <button type="button" id="f_photo_remove" class="btn btn-outline-danger d-none"><i class="bi bi-x-lg"></i> ${L('photo_remove')}</button>
-            </div>
-            <input type="file" id="f_photo_camera" accept="image/*" capture="environment" class="d-none">
-            <input type="file" id="f_photo_file" accept="image/*" class="d-none">
-            <div class="form-text">${L('photo_hint')}</div>
           </div>
           <div class="col-7">
             <label class="form-label" for="f_openedby">${L('route_opened_by')}</label>
@@ -151,6 +170,8 @@ window.RouteEditor = (function () {
     $('f_photo_take').classList.toggle('d-none', !coarse);
     $('f_photo_take').addEventListener('click', () => $('f_photo_camera').click());
     $('f_photo_choose').addEventListener('click', () => $('f_photo_file').click());
+    $('f_photo_preview').addEventListener('click', () => $(coarse ? 'f_photo_camera' : 'f_photo_file').click());
+    ['f_tab_color', 'f_tab_photo'].forEach(id => $(id).addEventListener('click', e => showColorTab(e.currentTarget.dataset.tab)));
     $('f_photo_remove').addEventListener('click', () => setPhoto({ id: '' }));
     ['f_photo_camera', 'f_photo_file'].forEach(id => $(id).addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
@@ -164,7 +185,7 @@ window.RouteEditor = (function () {
       e.preventDefault();
       section.classList.remove('bg-light');
       const file = [...(e.dataTransfer.files || [])].find(f => f.type.startsWith('image/'));
-      if (file) cropPhoto(file);
+      if (file) { showColorTab('photo'); cropPhoto(file); }
     });
     $('routeModal').addEventListener('hidden.bs.modal', () => {
       const cancel = $('routeCropPanel').querySelector('[data-ic=cancel]');
@@ -200,10 +221,7 @@ window.RouteEditor = (function () {
   function setPhoto({ id = '', blob = null }) {
     if (photo.url) URL.revokeObjectURL(photo.url);
     photo = { id: blob ? '' : id, blob, url: blob ? URL.createObjectURL(blob) : null };
-    if ($('f_photo_remove')) {
-      $('f_photo_remove').classList.toggle('d-none', !photo.id && !photo.blob);
-      updateColorUi();
-    }
+    if ($('f_photo_remove')) updateColorUi();
   }
 
   async function cropPhoto(file) {
@@ -231,12 +249,29 @@ window.RouteEditor = (function () {
     $('f_grade').value = value || '?';
   }
 
+  // the tabs only switch what is being edited; a photo, when set, is always what gets shown
+  function showColorTab(tab) {
+    ['color', 'photo'].forEach(name => {
+      const active = name === tab;
+      $('f_tab_' + name).classList.toggle('active', active);
+      $('f_tab_' + name).setAttribute('aria-selected', active);
+      $('f_pane_' + name).classList.toggle('d-none', !active);
+    });
+  }
+
   function updateColorUi() {
     const marble = $('f_mod_marble').checked;
+    const hasPhoto = !!(photo.url || photo.id);
     $('f_color2').classList.toggle('d-none', !marble);
-    $('modalSwatch').innerHTML = swatch({
-      color_modifier: marble ? 'marble' : 'solid', color1: $('f_color1').value, color2: $('f_color2').value,
-      grade: $('f_grade').value, color_img: photo.url || photo.id }, '90px', '40px');
+    const colors = { color_modifier: marble ? 'marble' : 'solid', color1: $('f_color1').value, color2: $('f_color2').value,
+      grade: $('f_grade').value };
+    $('modalSwatch').innerHTML = swatch({ ...colors, color_img: photo.url || photo.id }, '90px', '40px');
+    $('f_color_preview').innerHTML = swatch(colors, '90px', '40px');
+    $('f_photo_preview').innerHTML = hasPhoto ? swatch({ ...colors, color_img: photo.url || photo.id }, '90px', '40px')
+      : '<div class="d-flex align-items-center justify-content-center text-muted rounded" '
+        + 'style="width:90px;height:40px;border:2px dashed #adb5bd"><i class="bi bi-camera fs-5"></i></div>';
+    $('f_photo_remove').classList.toggle('d-none', !hasPhoto);
+    $('f_color_fallback_hint').classList.toggle('d-none', !hasPhoto);
   }
 
   // route = existing route to edit; after = insert a new route after this one (null = start of list)
@@ -277,6 +312,7 @@ window.RouteEditor = (function () {
     del.innerHTML = `<i class="bi ${base.removed ? 'bi-arrow-counterclockwise' : 'bi-archive'}"></i> ${esc(base.removed ? restoreLabel : removeLabel)}`;
     $('modalError').textContent = '';
     setPhoto({ id: base.color_img || '' });
+    showColorTab(base.color_img ? 'photo' : 'color');
     modal.show();
   }
 

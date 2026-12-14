@@ -86,6 +86,8 @@
     "route_restore": "Back in the gym",
     "show_removed_routes": "Show removed",
     "route_takedown_planned": "Scheduled for takedown",
+    "photo": "Photo",
+    "photo_color_fallback": "The photo is shown when set; this color is the backup.",
     "photo_take": "Take photo",
     "photo_choose": "Choose photo",
     "photo_remove": "Remove photo",

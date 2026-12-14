@@ -1129,11 +1129,19 @@
           }
 
 
+        // group headers (line swatches) are only rebuilt by Tabulator when group membership changes
+        function refreshGroupHeaders(groups){
+            (groups || []).forEach(g => {
+                if (g._group && typeof g._group.generateGroupHeaderContents === 'function') g._group.generateGroupHeaderContents();
+                refreshGroupHeaders(g.getSubGroups());
+            });
+        }
+
         function onRoutesSaved(savedRoutes){
             // removed routes are hidden on this page
             savedRoutes.filter(r => r.removed).forEach(r => { if (table.getRow(r.id)) table.deleteRow(r.id); });
             routes = savedRoutes.filter(r => !r.removed);
-            table.updateOrAddData(routes);
+            table.updateOrAddData(routes).then(() => refreshGroupHeaders(table.getGroups()));
             updateRouteFilterVisibility();
         }
 

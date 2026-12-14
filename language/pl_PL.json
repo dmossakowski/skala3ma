@@ -86,6 +86,8 @@
     "route_restore": "Przywróć na ścianę",
     "show_removed_routes": "Pokaż usunięte",
     "route_takedown_planned": "Zaplanowana do zdjęcia",
+    "photo": "Zdjęcie",
+    "photo_color_fallback": "Jeśli jest zdjęcie, pokazywane jest ono; ten kolor jest zapasowy.",
     "photo_take": "Zrób zdjęcie",
     "photo_choose": "Wybierz zdjęcie",
     "photo_remove": "Usuń zdjęcie",
