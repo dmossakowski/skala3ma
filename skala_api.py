@@ -2908,12 +2908,18 @@ def route_save(gymid, routesid):
     if not routedata.get('id'):
         routedata['id'] = uuid.uuid4().hex
 
+    routenum = str(routedata.get('routenum', ''))
+    existing_idx = next((i for i, r in enumerate(routes) if r.get('id') == routedata['id']), None)
+
     # removed routes are kept in the set (activity history, competitions) but hidden from public views
     if 'removed' in routedata:
         removed = routedata.get('removed')
         removed = removed.strip().lower() in ('true', '1', 'yes', 'on') if isinstance(removed, str) else bool(removed)
         routedata['removed'] = removed
-        routedata['removed_date'] = (routedata.get('removed_date') or datetime.now().strftime('%Y-%m-%d')) if removed else ''
+        was_removed = existing_idx is not None and routes[existing_idx].get('removed')
+        # a new removal defaults to today; an already removed route without a recorded date stays undated
+        default_date = '' if was_removed else datetime.now().strftime('%Y-%m-%d')
+        routedata['removed_date'] = (routedata.get('removed_date') or default_date) if removed else ''
 
     # informational: route will come down at the next maintenance session (kept even after removal)
     if 'takedown_planned' in routedata:
@@ -2923,9 +2929,6 @@ def route_save(gymid, routesid):
     # only swatches uploaded through route_swatch_upload may be referenced
     if 'color_img' in routedata and not route_images.valid_swatch_id(routedata.get('color_img'), UPLOAD_FOLDER):
         routedata['color_img'] = ''
-
-    routenum = str(routedata.get('routenum', ''))
-    existing_idx = next((i for i, r in enumerate(routes) if r.get('id') == routedata['id']), None)
 
     if existing_idx is not None:
         if routenum == '-1':

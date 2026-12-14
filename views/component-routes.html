@@ -20,9 +20,10 @@
                 border: 1px solid #888;
                 width:370px;
                 position: fixed;
-                top: 50%;
+                /* centred at 25% of the viewport height; the shift is capped so tall dialogs stay on screen */
+                top: 25%;
                 left: 50%;
-                transform: translate(-50%, -50%); 
+                transform: translate(-50%, max(-50%, -25vh)); 
                 display: block;
                 
                 justify-content: center;
@@ -240,9 +241,10 @@
           (function(){ setRouteFinishStatus(''); })();
         </script>
         </div>
-        <div class="row" style="margin-top:8px;">
-          <div>
-            <select class="form-select" id='grade_user' name="grade_user" size="1" type="text" style="font-size:1rem; font-weight:600; color:#40ad48;">
+        <!-- proposed grade (half width) and stars on one line; same row classes as the status buttons so the edges line up -->
+        <div class="form-row row" style="margin-top:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <select class="form-select" id='grade_user' name="grade_user" size="1" type="text" style="flex:0 0 calc(50% - 4px); font-size:1.5rem; font-weight:600; color:#40ad48; padding-top:.25rem; padding-bottom:.25rem;">
                 <option value="?">?</option>
                 <option value="1">1</option>
                 <option value="2">2</option>
@@ -281,11 +283,7 @@
                 <option value="9c">9c</option>
             
                 </select>
-
-          </div>
-        </div>
-        <div class="row" style="margin-top:8px;">
-            <div class="rating" id="route-stars" style="display:flex; flex-direction:row-reverse; justify-content:center;">
+            <div class="rating" id="route-stars" style="flex:1 1 auto; display:flex; flex-direction:row-reverse; justify-content:center;">
                 <input type="radio" name="route_stars" value="3" id="stars3" style="display:none">
                 <label for="stars3" style="position:relative; width:1em; font-size:30px; font-weight:300; color:#FFD600; cursor:pointer">☆</label>
                 <input type="radio" name="route_stars" value="2" id="stars2" style="display:none">
@@ -303,6 +301,7 @@
               /* Pressed+green style for status buttons when active */
               .status-btn.active { border-color: #40ad48 !important; }
             </style>
+          </div>
         </div>
 
         <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px;">
@@ -498,19 +497,31 @@
                     --bs-btn-active-border-color: var(--brand-accent, #29c05c);
                     --bs-btn-focus-shadow-rgb: 41,192,92;
                   }
+                  /* in a page title bar (#route-filters-slot) the filters are icon-only buttons */
+                  #route-filters-slot .rf-label { display: none; }
                 </style>
-                <div class="d-flex flex-wrap align-items-center gap-2 mx-2 my-2">
-                <div id="takedown-filter" style="display:none;">
-                    <input class="btn-check" type="checkbox" autocomplete="off" id="takedownFilterToggle">
-                    <label class="btn btn-sm skala-filter-btn" for="takedownFilterToggle">
-                        <i class="bi bi-arrow-bar-down"></i> <span data-translate-key="route_takedown_filter">{{ reference_data['current_language'].route_takedown_filter or 'Coming down only' }}</span></label>
-                </div>
+                {% set rf_recent = reference_data['current_language'].route_recent_filter or 'New routes' %}
+                {% set rf_takedown = reference_data['current_language'].route_takedown_filter or 'Coming down only' %}
+                <div id="route-filters" class="d-flex flex-wrap align-items-center gap-2 mx-2 my-2">
                 <div id="recent-filter" style="display:none;">
                     <input class="btn-check" type="checkbox" autocomplete="off" id="recentFilterToggle">
-                    <label class="btn btn-sm skala-filter-btn" for="recentFilterToggle">
-                        <i class="bi bi-stars"></i> <span data-translate-key="route_recent_filter">{{ reference_data['current_language'].route_recent_filter or 'New routes' }}</span></label>
+                    <label class="btn btn-sm skala-filter-btn" for="recentFilterToggle" title="{{ rf_recent }}" aria-label="{{ rf_recent }}">
+                        <i class="bi bi-arrow-bar-up"></i><span class="rf-label"> <span data-translate-key="route_recent_filter">{{ rf_recent }}</span></span></label>
+                </div>
+                <div id="takedown-filter" style="display:none;">
+                    <input class="btn-check" type="checkbox" autocomplete="off" id="takedownFilterToggle">
+                    <label class="btn btn-sm skala-filter-btn" for="takedownFilterToggle" title="{{ rf_takedown }}" aria-label="{{ rf_takedown }}">
+                        <i class="bi bi-arrow-bar-down"></i><span class="rf-label"> <span data-translate-key="route_takedown_filter">{{ rf_takedown }}</span></span></label>
                 </div>
                 </div>
+                <script>
+                  // pages with a title bar provide #route-filters-slot for the filter buttons
+                  (function(){
+                    var slot = document.getElementById('route-filters-slot');
+                    var filters = document.getElementById('route-filters');
+                    if (slot && filters) { filters.classList.remove('mx-2', 'my-2'); slot.appendChild(filters); }
+                  })();
+                </script>
                 <div id="tabulator-table"></div>
             </div>
         </div>
@@ -1141,7 +1152,11 @@
             // removed routes are hidden on this page
             savedRoutes.filter(r => r.removed).forEach(r => { if (table.getRow(r.id)) table.deleteRow(r.id); });
             routes = savedRoutes.filter(r => !r.removed);
-            table.updateOrAddData(routes).then(() => refreshGroupHeaders(table.getGroups()));
+            // cells only re-render when their own field changes; the color cell also depends on color2/color_modifier/color_img
+            table.updateOrAddData(routes).then(() => {
+                table.getRows().forEach(row => row.reformat());
+                refreshGroupHeaders(table.getGroups());
+            });
             updateRouteFilterVisibility();
         }
 

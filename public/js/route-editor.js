@@ -9,6 +9,9 @@ window.RouteEditor = (function () {
   let cfg = { gymid: '', routesid: '', onSaved: () => {} };
   let current = null;
   let modal = null;
+  let confirmModal = null;
+  // the route waiting in the remove/restore confirmation
+  let pending = null;
   // route color photo: id = saved swatch, blob/url = new crop uploaded on save
   let photo = { id: '', blob: null, url: null };
   let cropping = false;
@@ -27,10 +30,9 @@ window.RouteEditor = (function () {
 
   function template() {
     const fallback = { line: 'Line', grade: 'Grade', route_name: 'Name', color: 'Color', solid: 'solid', marble: 'marble',
-      route_opened_by: 'Opened by', route_opened_date: 'Date', notes: 'Notes', route_removed: 'Removed from the gym',
+      route_opened_by: 'Opened by', route_opened_date: 'Date', notes: 'Notes',
       route_removed_date: 'Removed date', route_takedown_planned: 'Scheduled for takedown', cancel: 'Cancel', save: 'Save',
-      photo: 'Photo', photo_take: 'Take photo', photo_choose: 'Choose photo', photo_remove: 'Remove photo',
-      photo_hint: 'A close-up photo of a hold shows the real color and texture.',
+      photo: 'Photo', photo_take: 'Camera', photo_choose: 'Gallery', photo_remove: 'Remove photo',
       photo_color_fallback: 'The photo is shown when set; this color is the backup.' };
     const L = key => esc(t(key, fallback[key]));
     return `
@@ -86,16 +88,17 @@ window.RouteEditor = (function () {
             </div>
             <div id="f_pane_photo" role="tabpanel" class="d-none">
               <div class="d-flex flex-wrap align-items-center gap-3">
-                <span id="f_photo_preview" style="line-height:0;cursor:pointer"></span>
-                <div class="d-flex flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                  <span id="f_photo_preview" style="line-height:0;cursor:pointer"></span>
+                  <button type="button" id="f_photo_remove" class="btn btn-outline-danger d-none" title="${L('photo_remove')}" aria-label="${L('photo_remove')}"><i class="bi bi-trash"></i></button>
+                </div>
+                <div class="d-flex gap-2">
                   <button type="button" id="f_photo_take" class="btn btn-outline-primary d-none"><i class="bi bi-camera"></i> ${L('photo_take')}</button>
                   <button type="button" id="f_photo_choose" class="btn btn-outline-primary"><i class="bi bi-image"></i> ${L('photo_choose')}</button>
-                  <button type="button" id="f_photo_remove" class="btn btn-outline-danger d-none" title="${L('photo_remove')}" aria-label="${L('photo_remove')}"><i class="bi bi-trash"></i></button>
                 </div>
               </div>
               <input type="file" id="f_photo_camera" accept="image/*" capture="environment" class="d-none">
               <input type="file" id="f_photo_file" accept="image/*" class="d-none">
-              <div class="form-text">${L('photo_hint')}</div>
             </div>
           </div>
           <div class="col-7">
@@ -110,15 +113,9 @@ window.RouteEditor = (function () {
             <label class="form-label" for="f_notes">${L('notes')}</label>
             <textarea id="f_notes" rows="2" class="form-control"></textarea>
           </div>
-          <div class="col-7 d-flex align-items-end">
-            <div class="form-check form-switch mb-2">
-              <input class="form-check-input" type="checkbox" role="switch" id="f_removed">
-              <label class="form-check-label" for="f_removed">${L('route_removed')}</label>
-            </div>
-          </div>
-          <div class="col-5">
+          <div class="col-5" id="f_removed_section">
             <label class="form-label" for="f_removed_date">${L('route_removed_date')}</label>
-            <input id="f_removed_date" type="date" class="form-control" disabled>
+            <input id="f_removed_date" type="date" class="form-control">
           </div>
           <div class="col-12">
             <div class="form-check form-switch mb-0">
@@ -150,13 +147,7 @@ window.RouteEditor = (function () {
       const btn = $('modalSaveBtn');
       btn.disabled = true;
       try {
-        const route = formRoute();
-        if (photo.blob) {
-          photo.id = await uploadSwatch(photo.blob);
-          setPhoto({ id: photo.id });
-          route.color_img = photo.id;
-        }
-        await saveOne(route);
+        await saveOne(await formRouteToSave());
         modal.hide();
         showAlert('routes_saved', 'success');
       } catch (err) {
@@ -191,10 +182,6 @@ window.RouteEditor = (function () {
       const cancel = $('routeCropPanel').querySelector('[data-ic=cancel]');
       if (cancel) cancel.click();
       setPhoto({ id: '' });
-    });
-    $('f_removed').addEventListener('change', e => {
-      $('f_removed_date').disabled = !e.target.checked;
-      if (e.target.checked && !$('f_removed_date').value) $('f_removed_date').value = today();
     });
   }
 
@@ -286,7 +273,7 @@ window.RouteEditor = (function () {
       line: '', color1: '', color2: '', color_modifier: 'solid', grade: '?', name: '',
       openedby: '', opendate: '', notes: '', removed: false, removed_date: '', takedown_planned: false,
     };
-    const removeLabel = t('route_removed', 'Removed from the gym');
+    const removeLabel = t('route_remove', 'Remove from gym');
     const restoreLabel = t('route_restore', 'Back in the gym');
     $('modalTitle').textContent = isNew ? t('add', 'Add') : `#${base.routenum} ${base.name || ''}`;
     $('f_id').value = base.id || '';
@@ -300,9 +287,9 @@ window.RouteEditor = (function () {
     $('f_openedby').value = base.openedby ?? '';
     $('f_opendate').value = base.opendate ?? '';
     $('f_notes').value = base.notes ?? '';
-    $('f_removed').checked = !!base.removed;
+    $('f_removed_section').classList.toggle('d-none', !base.removed);
     $('f_removed_date').value = base.removed_date ?? '';
-    $('f_removed_date').disabled = !base.removed;
+    $('f_removed_date').max = today();
     $('f_takedown_planned').checked = !!base.takedown_planned;
     const del = $('modalDeleteBtn');
     del.classList.toggle('d-none', isNew);
@@ -324,21 +311,121 @@ window.RouteEditor = (function () {
       color2: modifier === 'marble' ? $('f_color2').value : $('f_color1').value,
       color_modifier: modifier, color_img: photo.id, grade: $('f_grade').value, name: $('f_name').value.trim(),
       openedby: $('f_openedby').value.trim(), opendate: $('f_opendate').value, notes: $('f_notes').value.trim(),
-      removed: $('f_removed').checked, removed_date: $('f_removed').checked ? ($('f_removed_date').value || today()) : '',
+      // removal itself is only changed by the remove/restore button; the form can correct the date
+      removed: !!current?.removed, removed_date: current?.removed ? $('f_removed_date').value : '',
       takedown_planned: $('f_takedown_planned').checked,
     };
   }
 
-  // marks the route as removed from the gym (kept in the routeset for competitions and activity history), or restores it
-  async function toggleRemoved(r) {
+  async function formRouteToSave() {
+    const route = formRoute();
+    if (photo.blob) {
+      photo.id = await uploadSwatch(photo.blob);
+      setPhoto({ id: photo.id });
+      route.color_img = photo.id;
+    }
+    return route;
+  }
+
+  // the confirmation opens on top of the edit dialog, so it brings its own dimmed background
+  // (bootstrap does not stack modal backdrops)
+  function ensureConfirm() {
+    if (confirmModal) return;
+    const L = (key, fallback) => esc(t(key, fallback));
+    document.body.insertAdjacentHTML('beforeend', `
+<div class="modal fade" id="routeRemoveModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="false"
+     style="--bs-modal-zindex:1065;background:rgba(0,0,0,.5)">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="routeRemoveForm" class="modal-content" novalidate>
+      <div class="modal-header">
+        <h5 class="modal-title" id="rmTitle"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <span id="rmSwatch" style="flex-shrink:0;line-height:0"></span>
+          <span id="rmRoute" class="fw-semibold"></span>
+        </div>
+        <p id="rmText"></p>
+        <div id="rmDateSection">
+          <label class="form-label" for="rmDate">${L('route_removed_date', 'Removed date')}</label>
+          <input id="rmDate" type="date" class="form-control" required>
+          <div class="invalid-feedback">${L('route_removed_date_invalid', 'Choose a date between the opening date and today.')}</div>
+        </div>
+        <div id="rmError" class="text-danger mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">${L('cancel', 'Cancel')}</button>
+        <button id="rmConfirmBtn" type="submit" class="btn"></button>
+      </div>
+    </form>
+  </div>
+</div>`);
+    confirmModal = bootstrap.Modal.getOrCreateInstance($('routeRemoveModal'));
+    $('routeRemoveForm').addEventListener('submit', e => { e.preventDefault(); confirmPending(); });
+    $('rmDate').addEventListener('input', () => $('rmDate').classList.remove('is-invalid'));
+    $('routeRemoveModal').addEventListener('hidden.bs.modal', () => {
+      // closing the confirmation resets the page scroll lock that the still open edit dialog needs
+      if (pending?.fromEditor && $('routeModal').classList.contains('show')) {
+        document.body.classList.add('modal-open');
+        $('modalDeleteBtn').focus();
+      }
+      pending = null;
+    });
+  }
+
+  const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+
+  // asks to confirm removing the route from the gym (with the date it came down) or putting it back.
+  // removed routes stay in the routeset for competitions and activity history
+  function toggleRemoved(r) {
+    ensureConfirm();
     const removing = !r.removed;
-    const label = removing ? t('route_removed', 'Removed from the gym') : t('route_restore', 'Back in the gym');
-    if (!confirm(`${label}: ${r.line ? t('line', 'Line') + ' ' + r.line + ' · ' : ''}${r.name || ''}?`)) return;
+    // from the edit dialog, the form's unsaved edits are saved together with the removal
+    const fromEditor = !!(modal && current === r && $('routeModal').classList.contains('show'));
+    const opendate = fromEditor ? $('f_opendate').value : r.opendate;
+    pending = { r, removing, fromEditor, opendate: isDate(opendate) && opendate <= today() ? opendate : '' };
+
+    const label = removing ? t('route_remove', 'Remove from gym') : t('route_restore', 'Back in the gym');
+    $('rmTitle').textContent = label;
+    $('rmSwatch').innerHTML = swatch(r, '70px', '32px');
+    $('rmRoute').textContent = [r.line ? `${t('line', 'Line')} ${r.line}` : '', r.name || ''].filter(Boolean).join(' · ');
+    $('rmText').textContent = removing
+      ? t('route_remove_confirm', 'The route will be hidden from the gym\'s routes. It stays in competitions and climbing history.')
+      : t('route_restore_confirm', 'The route will be shown in the gym\'s routes again and its removal date will be cleared.');
+    $('rmDateSection').classList.toggle('d-none', !removing);
+    $('rmDate').value = today();
+    $('rmDate').max = today();
+    $('rmDate').min = pending.opendate;
+    $('rmDate').classList.remove('is-invalid');
+    $('rmError').textContent = '';
+    const btn = $('rmConfirmBtn');
+    btn.className = `btn ${removing ? 'btn-danger' : 'btn-success'}`;
+    btn.innerHTML = `<i class="bi ${removing ? 'bi-archive' : 'bi-arrow-counterclockwise'}"></i> ${esc(label)}`;
+    confirmModal.show();
+  }
+
+  async function confirmPending() {
+    if (!pending) return;
+    const { r, removing, fromEditor, opendate } = pending;
+    const date = $('rmDate').value;
+    if (removing && (!isDate(date) || date > today() || (opendate && date < opendate))) {
+      $('rmDate').classList.add('is-invalid');
+      return;
+    }
+    const btn = $('rmConfirmBtn');
+    btn.disabled = true;
     try {
-      await saveOne({ ...pick(r), removed: removing, removed_date: removing ? today() : '' });
-      if (modal) modal.hide();
+      const route = fromEditor ? await formRouteToSave() : pick(r);
+      await saveOne({ ...route, removed: removing, removed_date: removing ? date : '' });
+      pending = null;
+      confirmModal.hide();
+      if (fromEditor) modal.hide();
       showAlert('routes_saved', 'success');
-    } catch (e) { console.error(e); showAlert(t('error5315', 'Error saving'), 'danger'); }
+    } catch (e) {
+      console.error(e);
+      $('rmError').textContent = t('error5315', 'Error saving');
+    } finally { btn.disabled = false; }
   }
 
   return {
