@@ -211,25 +211,6 @@ window.RouteEditor = (function () {
     if ($('f_photo_remove')) updateColorUi();
   }
 
-  // a second dominant color counts as marble when it covers enough of the crop and clearly differs;
-  // a mid-grey second color is most likely the wall around the hold
-  const MARBLE_MIN_SHARE = 0.25;
-  const MARBLE_MIN_DIST = 80;
-  function applyPhotoColors({ colors, canvas }) {
-    if (!colors || !colors.length) { $('f_color1').value = ImageCropper.dominantColor(canvas); return; }
-    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-    const [first, second] = colors;
-    const wallLike = c => {
-      const [r, g, b] = rgb(c.hex), max = Math.max(r, g, b), y = 0.299 * r + 0.587 * g + 0.114 * b;
-      return (max - Math.min(r, g, b)) / (max || 1) < 0.15 && y > 80 && y < 200;
-    };
-    const marble = !!second && second.share >= MARBLE_MIN_SHARE && !wallLike(second)
-      && Math.hypot(...rgb(first.hex).map((v, i) => v - rgb(second.hex)[i])) >= MARBLE_MIN_DIST;
-    $('f_color1').value = first.hex;
-    if (marble) $('f_color2').value = second.hex;
-    $(marble ? 'f_mod_marble' : 'f_mod_solid').checked = true;
-  }
-
   async function cropPhoto(file) {
     if (cropping) return;
     cropping = true;
@@ -239,7 +220,7 @@ window.RouteEditor = (function () {
     try {
       const result = await ImageCropper.open({ container: panel, file, aspectRatio: 9 / 4, outputWidth: 180, outputHeight: 80, enhance: true });
       if (result) {
-        applyPhotoColors(result);
+        $('f_color1').value = ImageCropper.dominantColor(result.canvas);
         setPhoto({ blob: result.blob });
       }
     } finally {
