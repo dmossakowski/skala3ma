@@ -28,14 +28,47 @@ window.RouteEditor = (function () {
   const pick = r => ({ ...Object.fromEntries(FIELDS.map(f => [f, r[f] ?? ''])), removed: !!r.removed, takedown_planned: !!r.takedown_planned });
   const today = () => new Date().toLocaleDateString('en-CA');
 
+  // common climbing hold colors for the color picker
+  const PRESETS = ['#d32f2f', '#f57c00', '#fbc02d', '#8bc34a', '#2e7d32', '#00acc1', '#1565c0', '#7b1fa2',
+                   '#ec407a', '#795548', '#212121', '#9e9e9e', '#ffffff'];
+  // the field being edited by the picker (f_color1 / f_color2), null when closed
+  let pickTarget = null;
+
+  function hexToHsl(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    const l = (max + min) / 2;
+    if (!d) return [0, 0, Math.round(l * 100)];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [Math.round(h * 60), Math.round(s * 100), Math.round(l * 100)];
+  }
+
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  }
+
   function template() {
     const fallback = { line: 'Line', grade: 'Grade', route_name: 'Name', color: 'Color', solid: 'solid', marble: 'marble',
       route_opened_by: 'Opened by', route_opened_date: 'Date', notes: 'Notes',
       route_removed_date: 'Removed date', route_takedown_planned: 'Scheduled for takedown', cancel: 'Cancel', save: 'Save',
       photo: 'Photo', photo_take: 'Camera', photo_choose: 'Gallery', photo_remove: 'Remove photo',
-      photo_color_fallback: 'The photo is shown when set; this color is the backup.' };
+      photo_color_fallback: 'The photo is shown when set; this color is the backup.',
+      pick_from_photo: 'Tap the photo to pick a color', pick_from_screen: 'Pick a color from the screen' };
     const L = key => esc(t(key, fallback[key]));
     return `
+<style>
+  .re-color-btn { width:3.5rem; height:2.5rem; }
+  .re-color-btn.active { outline:3px solid var(--bs-primary); outline-offset:2px; }
+  .re-preset { width:2rem; height:2rem; border-radius:50%; }
+  .re-slider { height:1.5rem; border-radius:.75rem; margin-bottom:.5rem; }
+  .re-slider::-webkit-slider-runnable-track { background:transparent; }
+  .re-slider::-moz-range-track { background:transparent; }
+</style>
 <div class="modal fade" id="routeModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-fullscreen-sm-down modal-dialog-scrollable">
     <form id="routeForm" class="modal-content" novalidate>
@@ -80,8 +113,28 @@ window.RouteEditor = (function () {
                   <label class="btn btn-outline-secondary" for="f_mod_marble">${L('marble')}</label>
                 </div>
                 <div class="d-flex gap-2">
-                  <input id="f_color1" type="color" class="form-control form-control-color" style="width:3.5rem;height:2.5rem">
-                  <input id="f_color2" type="color" class="form-control form-control-color" style="width:3.5rem;height:2.5rem">
+                  <input id="f_color1" type="hidden">
+                  <input id="f_color2" type="hidden">
+                  <button type="button" id="f_color1_btn" data-target="f_color1" class="btn border re-color-btn" aria-label="${L('color')} 1"></button>
+                  <button type="button" id="f_color2_btn" data-target="f_color2" class="btn border re-color-btn" aria-label="${L('color')} 2"></button>
+                </div>
+              </div>
+              <div id="f_picker" class="border rounded p-2 mt-2 d-none">
+                <div id="f_pick_photo" class="mb-2 d-none">
+                  <canvas id="f_pick_canvas" width="180" height="80" class="rounded border d-block"
+                    style="width:100%;max-width:270px;cursor:crosshair;touch-action:none"></canvas>
+                  <div class="form-text">${L('pick_from_photo')}</div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                  ${PRESETS.map(c => `<button type="button" class="btn border p-0 re-preset" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}
+                </div>
+                <input type="range" id="f_pick_h" class="form-range re-slider" min="0" max="360" aria-label="hue">
+                <input type="range" id="f_pick_s" class="form-range re-slider" min="0" max="100" aria-label="saturation">
+                <input type="range" id="f_pick_l" class="form-range re-slider" min="0" max="100" aria-label="lightness">
+                <div class="d-flex align-items-center gap-2">
+                  <input type="text" id="f_pick_hex" class="form-control form-control-sm font-monospace" style="max-width:7rem" maxlength="7" autocomplete="off" spellcheck="false">
+                  <button type="button" id="f_pick_eyedropper" class="btn btn-sm btn-outline-secondary d-none" title="${L('pick_from_screen')}" aria-label="${L('pick_from_screen')}"><i class="bi bi-eyedropper"></i></button>
+                  <button type="button" id="f_pick_done" class="btn btn-sm btn-outline-secondary ms-auto"><i class="bi bi-check-lg"></i></button>
                 </div>
               </div>
               <div id="f_color_fallback_hint" class="form-text d-none">${L('photo_color_fallback')}</div>
@@ -156,7 +209,31 @@ window.RouteEditor = (function () {
       } finally { btn.disabled = false; }
     });
     $('modalDeleteBtn').addEventListener('click', () => { if (current) toggleRemoved(current); });
-    ['f_color1', 'f_color2', 'f_mod_solid', 'f_mod_marble', 'f_grade'].forEach(id => $(id).addEventListener('input', updateColorUi));
+    ['f_mod_solid', 'f_mod_marble', 'f_grade'].forEach(id => $(id).addEventListener('input', updateColorUi));
+    ['f_color1_btn', 'f_color2_btn'].forEach(id => $(id).addEventListener('click', e => togglePicker(e.currentTarget.dataset.target)));
+    $('f_picker').querySelectorAll('.re-preset').forEach(b => b.addEventListener('click', () => setPicked(b.dataset.color)));
+    ['f_pick_h', 'f_pick_s', 'f_pick_l'].forEach(id => $(id).addEventListener('input', fromSliders));
+    $('f_pick_hex').addEventListener('input', e => {
+      const v = e.target.value.trim();
+      const hex = v.startsWith('#') ? v : '#' + v;
+      if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+        $(pickTarget).value = hex.toLowerCase();
+        const [h, s, l] = hexToHsl(hex);
+        $('f_pick_h').value = h; $('f_pick_s').value = s; $('f_pick_l').value = l;
+        paintSliders(h, s, l);
+        updateColorUi();
+      }
+    });
+    $('f_pick_done').addEventListener('click', () => togglePicker(pickTarget));
+    const cv = $('f_pick_canvas');
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); sampleAt(e); });
+    cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) sampleAt(e); });
+    if (window.EyeDropper) {
+      $('f_pick_eyedropper').classList.remove('d-none');
+      $('f_pick_eyedropper').addEventListener('click', async () => {
+        try { setPicked((await new EyeDropper().open()).sRGBHex); } catch (_) { /* cancelled */ }
+      });
+    }
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     $('f_photo_take').classList.toggle('d-none', !coarse);
     $('f_photo_take').addEventListener('click', () => $('f_photo_camera').click());
@@ -221,6 +298,7 @@ window.RouteEditor = (function () {
       const result = await ImageCropper.open({ container: panel, file, aspectRatio: 9 / 4, outputWidth: 180, outputHeight: 80, enhance: true });
       if (result) {
         $('f_color1').value = ImageCropper.dominantColor(result.canvas);
+        syncPicker();
         setPhoto({ blob: result.blob });
       }
     } finally {
@@ -246,10 +324,104 @@ window.RouteEditor = (function () {
     });
   }
 
+  function paintSliders(h, s, l) {
+    $('f_pick_h').style.background = 'linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
+    $('f_pick_s').style.background = `linear-gradient(to right,${hslToHex(h, 0, l)},${hslToHex(h, 100, l)})`;
+    $('f_pick_l').style.background = `linear-gradient(to right,#000,${hslToHex(h, s, 50)},#fff)`;
+  }
+
+  // moves the sliders to the target's current color
+  function syncPicker() {
+    if (!pickTarget) return;
+    const hex = safeColor($(pickTarget).value);
+    const [h, s, l] = hexToHsl(hex);
+    $('f_pick_h').value = h; $('f_pick_s').value = s; $('f_pick_l').value = l;
+    $('f_pick_hex').value = hex;
+    paintSliders(h, s, l);
+  }
+
+  function fromSliders() {
+    const [h, s, l] = ['h', 's', 'l'].map(k => Number($('f_pick_' + k).value));
+    const hex = hslToHex(h, s, l);
+    $(pickTarget).value = hex;
+    $('f_pick_hex').value = hex;
+    paintSliders(h, s, l);
+    updateColorUi();
+  }
+
+  function setPicked(hex) {
+    $(pickTarget).value = hex.toLowerCase();
+    syncPicker();
+    updateColorUi();
+  }
+
+  // the swatch photo shown in the picker for tap-to-pick; src = what is drawn on the canvas
+  let pickPhoto = { src: '', img: null };
+
+  function photoSrc() {
+    if (photo.url) return photo.url;
+    return /^swatch_[0-9a-f]{32}\.webp$/.test(photo.id || '') ? `/image/${photo.id}?fallback=0` : '';
+  }
+
+  function drawPickPhoto(mark) {
+    const cv = $('f_pick_canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(pickPhoto.img, 0, 0, cv.width, cv.height);
+    if (!mark) return;
+    ctx.lineWidth = 2;
+    ['#000', '#fff'].forEach((c, i) => {
+      ctx.strokeStyle = c;
+      ctx.beginPath(); ctx.arc(mark.x, mark.y, 6 - i * 2, 0, 2 * Math.PI); ctx.stroke();
+    });
+  }
+
+  // shows the route photo in the picker when there is one
+  function loadPickPhoto() {
+    const src = photoSrc();
+    if (src === pickPhoto.src) return;
+    pickPhoto = { src, img: null };
+    $('f_pick_photo').classList.add('d-none');
+    if (!src) return;
+    const img = new Image();
+    img.onload = () => {
+      if (pickPhoto.src !== src) return;
+      pickPhoto.img = img;
+      drawPickPhoto();
+      $('f_pick_photo').classList.remove('d-none');
+    };
+    img.src = src;
+  }
+
+  // averages a 3x3 area so single noisy pixels don't decide the color
+  function sampleAt(e) {
+    if (!pickPhoto.img || !pickTarget) return;
+    const cv = $('f_pick_canvas'), rect = cv.getBoundingClientRect();
+    const x = Math.max(1, Math.min(cv.width - 2, Math.round((e.clientX - rect.left) * cv.width / rect.width)));
+    const y = Math.max(1, Math.min(cv.height - 2, Math.round((e.clientY - rect.top) * cv.height / rect.height)));
+    drawPickPhoto();
+    const d = cv.getContext('2d', { willReadFrequently: true }).getImageData(x - 1, y - 1, 3, 3).data;
+    const avg = [0, 1, 2].map(c => { let s = 0; for (let i = c; i < d.length; i += 4) s += d[i]; return Math.round(s / 9); });
+    setPicked('#' + avg.map(v => v.toString(16).padStart(2, '0')).join(''));
+    drawPickPhoto({ x, y });
+  }
+
+  function togglePicker(target) {
+    pickTarget = pickTarget === target ? null : target;
+    $('f_picker').classList.toggle('d-none', !pickTarget);
+    if (pickTarget) loadPickPhoto();
+    syncPicker();
+    updateColorUi();
+  }
+
   function updateColorUi() {
     const marble = $('f_mod_marble').checked;
     const hasPhoto = !!(photo.url || photo.id);
-    $('f_color2').classList.toggle('d-none', !marble);
+    if (!marble && pickTarget === 'f_color2') togglePicker('f_color2');
+    if (pickTarget) loadPickPhoto();
+    $('f_color2_btn').classList.toggle('d-none', !marble);
+    ['f_color1', 'f_color2'].forEach(id => {
+      $(id + '_btn').style.background = safeColor($(id).value);
+      $(id + '_btn').classList.toggle('active', pickTarget === id);
+    });
     const colors = { color_modifier: marble ? 'marble' : 'solid', color1: $('f_color1').value, color2: $('f_color2').value,
       grade: $('f_grade').value };
     $('modalSwatch').innerHTML = swatch({ ...colors, color_img: photo.url || photo.id }, '90px', '40px');
@@ -284,6 +456,8 @@ window.RouteEditor = (function () {
     $('f_color1').value = safeColor(base.color1);
     $('f_color2').value = safeColor(base.color2 || base.color1);
     $(base.color_modifier === 'marble' ? 'f_mod_marble' : 'f_mod_solid').checked = true;
+    pickTarget = null;
+    $('f_picker').classList.add('d-none');
     $('f_openedby').value = base.openedby ?? '';
     $('f_opendate').value = base.opendate ?? '';
     $('f_notes').value = base.notes ?? '';

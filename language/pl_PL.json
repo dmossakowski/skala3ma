@@ -91,6 +91,8 @@
     "route_takedown_planned": "Zaplanowana do zdjęcia",
     "photo": "Zdjęcie",
     "photo_color_fallback": "Jeśli jest zdjęcie, pokazywane jest ono; ten kolor jest zapasowy.",
+    "pick_from_photo": "Dotknij zdjęcia, aby wybrać kolor",
+    "pick_from_screen": "Wybierz kolor z ekranu",
     "photo_take": "Aparat",
     "photo_choose": "Galeria",
     "photo_remove": "Usuń zdjęcie",
