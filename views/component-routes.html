@@ -10,8 +10,11 @@
                 width: 100%;
                 height: 100%;
                 overflow: auto;
+                overscroll-behavior: contain;
                 background-color: rgba(0, 0, 0, 0.4);
             }
+            /* while the details dialog is open, swipes scroll the dialog, never the page and table behind it */
+            html.route-modal-open, html.route-modal-open body { overflow: hidden; }
     
             /* Style for the modal dialog box */
             /* sized and rounded like the bootstrap route edit dialog (.modal-dialog, fullscreen below sm) */
@@ -25,6 +28,8 @@
                 width: 500px;
                 max-height: calc(100% - 3.5rem);
                 overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
                 position: fixed;
                 /* centred at 25% of the viewport height; the shift is capped so tall dialogs stay on screen */
                 top: 25%;
@@ -384,13 +389,15 @@
                 mainModalMenuDiv.style.display='block'
                 
                 modal.style.display = 'block' ;
-                
+                modalBoxDiv.scrollTop = 0;
+                document.documentElement.classList.add('route-modal-open');
             }
     
             // Function to hide the modal dialog
             function hideModal() {
 
                 modal.style.display = "none";
+                document.documentElement.classList.remove('route-modal-open');
             }
   
         function showRatingUi()
