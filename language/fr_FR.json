@@ -91,6 +91,8 @@
     "route_takedown_planned": "Démontage prévu",
     "photo": "Photo",
     "photo_color_fallback": "La photo est affichée si elle existe ; cette couleur sert de secours.",
+    "pick_from_photo": "Touchez la photo pour choisir une couleur",
+    "pick_from_screen": "Choisir une couleur à l'écran",
     "photo_take": "Caméra",
     "photo_choose": "Galerie",
     "photo_remove": "Supprimer la photo",

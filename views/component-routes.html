@@ -3,27 +3,38 @@
             .modal-container {
                 display: none;
                 position: fixed;
-                z-index: 1023;
+                /* above the fixed bottom nav (1030), below bootstrap modals (1055) */
+                z-index: 1050;
                 left: 0;
                 top: 0;
                 width: 100%;
                 height: 100%;
                 overflow: auto;
+                overscroll-behavior: contain;
                 background-color: rgba(0, 0, 0, 0.4);
             }
+            /* while the details dialog is open, swipes scroll the dialog, never the page and table behind it */
+            html.route-modal-open, html.route-modal-open body { overflow: hidden; }
     
             /* Style for the modal dialog box */
+            /* sized and rounded like the bootstrap route edit dialog (.modal-dialog, fullscreen below sm) */
             .modal-box {
                 background-color: #fff;
-                margin: 2% auto;
+                margin: 0;
                 padding: 0px 0px 15px 0px;
-                border: 1px solid #888;
-                width:370px;
+                border: var(--bs-border-width) solid var(--bs-border-color-translucent);
+                border-radius: var(--bs-border-radius-lg);
+                box-shadow: var(--bs-box-shadow);
+                width: 500px;
+                max-height: calc(100% - 3.5rem);
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
                 position: fixed;
                 /* centred at 25% of the viewport height; the shift is capped so tall dialogs stay on screen */
                 top: 25%;
                 left: 50%;
-                transform: translate(-50%, max(-50%, -25vh)); 
+                transform: translate(-50%, max(-50%, -25vh) );
                 display: block;
                 
                 justify-content: center;
@@ -31,6 +42,19 @@
                 text-align: center;
                 font-size: 14px;
                 color: #333;
+            }
+            @media (max-width: 575.98px) {
+                .modal-box {
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    max-height: none;
+                    transform: none;
+                    border: 0;
+                    border-radius: 0;
+                    box-shadow: none;
+                }
             }
     
             /* Style for the close button */
@@ -149,7 +173,11 @@
                
                 <div id="mainModalMenu">
                     <div onclick="hideModal()">
-                    <div id="routeDetails" class="form-row-heading">
+                    <!-- route photo (when set) on the left, main details on the right -->
+                    <div style="display:flex; align-items:center; justify-content:center; gap:10px; padding:0 8px;">
+                    <img id="route-photo" alt="" width="180" height="180" class="rounded border" style="display:none; flex-shrink:0; object-fit:cover;">
+                    <div style="min-width:0;">
+                    <div id="routeDetails" class="form-row-heading" style="flex-wrap:wrap;">
                       <div id="route-routenum" style="font-size:40px;"></div>  &nbsp;&nbsp;&nbsp; 
                       <div id="route-name"> ROUTE NAME   </div>
                       &nbsp;&nbsp;&nbsp;
@@ -160,6 +188,8 @@
                     <div id="route-line" style="font-size:20px;"></div> &nbsp;&nbsp;&nbsp;
                     <div id="route-color1">&nbsp;&nbsp;&nbsp;</div>&nbsp;&nbsp;  <div id="route-grade"></div>
                 </div>
+                    </div>
+                    </div>
                 <div class="form-row-heading">
                     <div id="route-openedby">&nbsp;&nbsp;&nbsp;</div>&nbsp;&nbsp;  <div id="route-opendate"></div>
                 </div>
@@ -359,13 +389,15 @@
                 mainModalMenuDiv.style.display='block'
                 
                 modal.style.display = 'block' ;
-                
+                modalBoxDiv.scrollTop = 0;
+                document.documentElement.classList.add('route-modal-open');
             }
     
             // Function to hide the modal dialog
             function hideModal() {
 
                 modal.style.display = "none";
+                document.documentElement.classList.remove('route-modal-open');
             }
   
         function showRatingUi()
@@ -404,6 +436,17 @@
             takedownEl.innerHTML = data.takedown_planned ? takedownBadgeHtml() : '';
             takedownEl.style.display = data.takedown_planned ? '' : 'none';
 
+            var photoEl = document.getElementById('route-photo');
+            var photoUrl = swatchUrl(data.color_img);
+            if (photoUrl) {
+              photoEl.src = photoUrl;
+              photoEl.style.display = '';
+            } else {
+              photoEl.removeAttribute('src');
+              photoEl.style.display = 'none';
+            }
+
+            // the photo has its own place here, so the color is always drawn as colors
             try {
               var svgDiv = getColorSVGDiv(
                 data.color1,
@@ -411,8 +454,7 @@
                 data.color_modifier,
                 '90px',
                 '40px',
-                '',
-                data.color_img
+                ''
               );
               var target = document.getElementById('route-color1');
               if (target) {
@@ -429,7 +471,6 @@
             document.getElementById('route-routenum').innerHTML = data.routenum;
             // Protect against undefined/null average_user_grade so we don't render "undefined" in UI
             document.getElementById('route-grade').innerHTML = data.grade + average_user_grade;
-            modalBoxDiv.style.border="5px solid "+data.color1;
             document.getElementById('route-openedby').innerHTML = data.openedby;
             document.getElementById('route-opendate').innerHTML = data.opendate;
             document.getElementById('route-notes').innerHTML = data.notes;

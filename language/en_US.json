@@ -91,6 +91,8 @@
     "route_takedown_planned": "Scheduled for takedown",
     "photo": "Photo",
     "photo_color_fallback": "The photo is shown when set; this color is the backup.",
+    "pick_from_photo": "Tap the photo to pick a color",
+    "pick_from_screen": "Pick a color from the screen",
     "photo_take": "Camera",
     "photo_choose": "Gallery",
     "photo_remove": "Remove photo",

@@ -2667,11 +2667,12 @@ def gym_sector_photo_upload(gymid):
     return jsonify(result)
 
 
-# multipart field 'file' = route color photo already cropped in the browser; the returned
-# img_id is stored as route['color_img'] on the next saveone
-@skala_api_app.route('/gym/<gymid>/routes/swatch', methods=['POST'])
+# multipart field 'file' = route photo already cropped in the browser, uploaded after the route
+# is saved. Stored as swatch_<routeid>.webp (replacing the route's previous photo) and set as
+# route['color_img']; the response is the saved routeset like saveone
+@skala_api_app.route('/gym/<gymid>/<routesid>/<routeid>/swatch', methods=['POST'])
 @session_or_jwt_required
-def route_swatch_upload(gymid):
+def route_swatch_upload(gymid, routesid, routeid):
     user = competitionsEngine.get_user_by_email(session.get('email'))
     gym = competitionsEngine.get_gym(gymid)
     if not gym:
@@ -2679,14 +2680,27 @@ def route_swatch_upload(gymid):
     if not competitionsEngine.can_edit_gym(user, gym):
         return jsonify({'error': 'forbidden'}), 403
 
+    routeset = competitionsEngine.get_routes_by_gym_id(gymid).get(routesid)
+    if routeset is None:
+        return jsonify({'error': 'routes_not_found'}), 404
+    route = next((r for r in routeset.get('routes') or [] if r.get('id') == routeid), None)
+    if route is None:
+        return jsonify({'error': 'route_not_found'}), 404
+
     upload = request.files.get('file')
     if upload is None:
         return jsonify({'error': 'missing_file'}), 400
     try:
-        img_id = route_images.save_route_swatch(upload.stream, UPLOAD_FOLDER)
+        img_id = route_images.save_route_swatch(upload.stream, UPLOAD_FOLDER, routeid)
     except ValueError as e:
         return jsonify({'error': 'invalid_image', 'message': str(e)}), 400
-    return jsonify({'img_id': img_id})
+
+    if route.get('color_img') != img_id:
+        # older photos were stored under a random name
+        route_images.delete_route_swatch(route.get('color_img'), UPLOAD_FOLDER)
+        route['color_img'] = img_id
+    competitionsEngine.upsert_routes(routesid, gymid, routeset)
+    return jsonify({**routeset, 'saved_id': routeid})
 
 
 @skala_api_app.route('/gym/<gymid>/')
@@ -2905,11 +2919,12 @@ def route_save(gymid, routesid):
 
     routes = routeset.get('routes') or []
     routeset['routes'] = routes
-    if not routedata.get('id'):
+    existing_idx = next((i for i, r in enumerate(routes) if routedata.get('id') and r.get('id') == routedata['id']), None)
+    # new routes always get a server id: route photos are stored by route id, so ids must stay unique
+    if existing_idx is None:
         routedata['id'] = uuid.uuid4().hex
 
     routenum = str(routedata.get('routenum', ''))
-    existing_idx = next((i for i, r in enumerate(routes) if r.get('id') == routedata['id']), None)
 
     # removed routes are kept in the set (activity history, competitions) but hidden from public views
     if 'removed' in routedata:
@@ -2926,12 +2941,17 @@ def route_save(gymid, routesid):
         takedown = routedata.get('takedown_planned')
         routedata['takedown_planned'] = takedown.strip().lower() in ('true', '1', 'yes', 'on') if isinstance(takedown, str) else bool(takedown)
 
-    # only swatches uploaded through route_swatch_upload may be referenced
-    if 'color_img' in routedata and not route_images.valid_swatch_id(routedata.get('color_img'), UPLOAD_FOLDER):
-        routedata['color_img'] = ''
+    # the photo is only set by route_swatch_upload; here it can only be kept or removed (deleting the file)
+    stored_img = routes[existing_idx].get('color_img', '') if existing_idx is not None else ''
+    if 'color_img' in routedata:
+        if routedata.get('color_img'):
+            routedata['color_img'] = stored_img
+        else:
+            route_images.delete_route_swatch(stored_img, UPLOAD_FOLDER)
 
     if existing_idx is not None:
         if routenum == '-1':
+            route_images.delete_route_swatch(stored_img, UPLOAD_FOLDER)
             routes.pop(existing_idx)
         else:
             routes[existing_idx].update(routedata)
@@ -2947,7 +2967,8 @@ def route_save(gymid, routesid):
         r['routenum'] = idx + 1
 
     competitionsEngine.upsert_routes(routesid, gymid, routeset)
-    return routeset
+    # saved_id tells the client the id of a new route (needed to upload its photo)
+    return {**routeset, 'saved_id': routedata['id']}
 
 
 def _gym_admins_payload(gymid):
