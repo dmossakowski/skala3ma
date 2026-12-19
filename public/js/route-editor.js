@@ -12,7 +12,7 @@ window.RouteEditor = (function () {
   let confirmModal = null;
   // the route waiting in the remove/restore confirmation
   let pending = null;
-  // route color photo: id = saved swatch, blob/url = new crop uploaded on save
+  // route photo (independent of the colors): id = saved swatch, blob/url = new crop uploaded after saving
   let photo = { id: '', blob: null, url: null };
   let cropping = false;
   const $ = id => document.getElementById(id);
@@ -121,8 +121,8 @@ window.RouteEditor = (function () {
               </div>
               <div id="f_picker" class="border rounded p-2 mt-2 d-none">
                 <div id="f_pick_photo" class="mb-2 d-none">
-                  <canvas id="f_pick_canvas" width="180" height="80" class="rounded border d-block"
-                    style="width:100%;max-width:270px;cursor:crosshair;touch-action:none"></canvas>
+                  <canvas id="f_pick_canvas" width="180" height="180" class="rounded border d-block"
+                    style="width:100%;max-width:180px;cursor:crosshair;touch-action:none"></canvas>
                   <div class="form-text">${L('pick_from_photo')}</div>
                 </div>
                 <div class="d-flex flex-wrap gap-2 mb-2">
@@ -200,7 +200,7 @@ window.RouteEditor = (function () {
       const btn = $('modalSaveBtn');
       btn.disabled = true;
       try {
-        await saveOne(await formRouteToSave());
+        await saveRoute(formRoute());
         modal.hide();
         showAlert('routes_saved', 'success');
       } catch (err) {
@@ -270,15 +270,30 @@ window.RouteEditor = (function () {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     cfg.onSaved(data.routes || []);
+    return data;
   }
 
-  async function uploadSwatch(blob) {
+  // the photo is stored by route id (replacing the previous one), so it is uploaded once the route is saved
+  async function uploadSwatch(routeId, blob) {
     const fd = new FormData();
     fd.append('file', blob, blob.type === 'image/webp' ? 'swatch.webp' : 'swatch.jpg');
-    const res = await apiFetch(`/api1/gym/${cfg.gymid}/routes/swatch`, { method: 'POST', body: fd });
+    const res = await apiFetch(`/api1/gym/${cfg.gymid}/${cfg.routesid}/${encodeURIComponent(routeId)}/swatch`, { method: 'POST', body: fd });
     if (res.status === 401) { window.location.assign('/loginchoice'); throw new Error('unauthorized'); }
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    return (await res.json()).img_id;
+    const data = await res.json();
+    const saved = (data.routes || []).find(r => r.id === routeId);
+    // the file name stays the same, so images already shown on this page must be reloaded
+    if (saved && saved.color_img) bustSwatchCache(saved.color_img);
+    cfg.onSaved(data.routes || []);
+  }
+
+  // saves the form route, then uploads a new photo if one was cropped
+  async function saveRoute(route) {
+    const blob = photo.blob;
+    // keeps the current photo until the new one is uploaded (saveone cannot set a new one)
+    if (blob) route.color_img = current?.color_img || '';
+    const data = await saveOne(route);
+    if (blob) await uploadSwatch(data.saved_id || route.id, blob);
   }
 
   // id = saved swatch id ('' = none); blob = new unsaved crop
@@ -295,12 +310,8 @@ window.RouteEditor = (function () {
     ['routeFields', 'routeModalFooter'].forEach(id => $(id).classList.add('d-none'));
     panel.classList.remove('d-none');
     try {
-      const result = await ImageCropper.open({ container: panel, file, aspectRatio: 9 / 4, outputWidth: 180, outputHeight: 80, enhance: true });
-      if (result) {
-        $('f_color1').value = ImageCropper.dominantColor(result.canvas);
-        syncPicker();
-        setPhoto({ blob: result.blob });
-      }
+      const result = await ImageCropper.open({ container: panel, file, aspectRatio: 1, outputWidth: 360, outputHeight: 360, enhance: true });
+      if (result) setPhoto({ blob: result.blob });
     } finally {
       cropping = false;
       panel.classList.add('d-none');
@@ -314,7 +325,7 @@ window.RouteEditor = (function () {
     $('f_grade').value = value || '?';
   }
 
-  // the tabs only switch what is being edited; a photo, when set, is always what gets shown
+  // the tabs only switch what is being edited; colors and photo are saved independently
   function showColorTab(tab) {
     ['color', 'photo'].forEach(name => {
       const active = name === tab;
@@ -360,12 +371,12 @@ window.RouteEditor = (function () {
 
   function photoSrc() {
     if (photo.url) return photo.url;
-    return /^swatch_[0-9a-f]{32}\.webp$/.test(photo.id || '') ? `/image/${photo.id}?fallback=0` : '';
+    return swatchUrl(photo.id);
   }
 
   function drawPickPhoto(mark) {
     const cv = $('f_pick_canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(pickPhoto.img, 0, 0, cv.width, cv.height);
+    ctx.drawImage(pickPhoto.img, 0, 0);
     if (!mark) return;
     ctx.lineWidth = 2;
     ['#000', '#fff'].forEach((c, i) => {
@@ -385,6 +396,9 @@ window.RouteEditor = (function () {
     img.onload = () => {
       if (pickPhoto.src !== src) return;
       pickPhoto.img = img;
+      // older swatches are 180x80, newer ones square
+      $('f_pick_canvas').width = img.naturalWidth;
+      $('f_pick_canvas').height = img.naturalHeight;
       drawPickPhoto();
       $('f_pick_photo').classList.remove('d-none');
     };
@@ -414,7 +428,7 @@ window.RouteEditor = (function () {
 
   function updateColorUi() {
     const marble = $('f_mod_marble').checked;
-    const hasPhoto = !!(photo.url || photo.id);
+    const hasPhoto = !!photoSrc();
     if (!marble && pickTarget === 'f_color2') togglePicker('f_color2');
     if (pickTarget) loadPickPhoto();
     $('f_color2_btn').classList.toggle('d-none', !marble);
@@ -424,11 +438,13 @@ window.RouteEditor = (function () {
     });
     const colors = { color_modifier: marble ? 'marble' : 'solid', color1: $('f_color1').value, color2: $('f_color2').value,
       grade: $('f_grade').value };
-    $('modalSwatch').innerHTML = swatch({ ...colors, color_img: photo.url || photo.id }, '90px', '40px');
+    const src = photoSrc();
+    const img = size => `<img src="${esc(src)}" alt="" width="${size}" height="${size}" class="rounded border d-block" style="object-fit:cover">`;
+    $('modalSwatch').innerHTML = `<span class="d-flex align-items-center gap-2">${src ? img(40) : ''}${swatch(colors, '90px', '40px')}</span>`;
     $('f_color_preview').innerHTML = swatch(colors, '90px', '40px');
-    $('f_photo_preview').innerHTML = hasPhoto ? swatch({ ...colors, color_img: photo.url || photo.id }, '90px', '40px')
+    $('f_photo_preview').innerHTML = src ? img(90)
       : '<div class="d-flex align-items-center justify-content-center text-muted rounded" '
-        + 'style="width:90px;height:40px;border:2px dashed #adb5bd"><i class="bi bi-camera fs-5"></i></div>';
+        + 'style="width:90px;height:90px;border:2px dashed #adb5bd"><i class="bi bi-camera fs-3"></i></div>';
     $('f_photo_remove').classList.toggle('d-none', !hasPhoto);
     $('f_color_fallback_hint').classList.toggle('d-none', !hasPhoto);
   }
@@ -489,16 +505,6 @@ window.RouteEditor = (function () {
       removed: !!current?.removed, removed_date: current?.removed ? $('f_removed_date').value : '',
       takedown_planned: $('f_takedown_planned').checked,
     };
-  }
-
-  async function formRouteToSave() {
-    const route = formRoute();
-    if (photo.blob) {
-      photo.id = await uploadSwatch(photo.blob);
-      setPhoto({ id: photo.id });
-      route.color_img = photo.id;
-    }
-    return route;
   }
 
   // the confirmation opens on top of the edit dialog, so it brings its own dimmed background
@@ -590,8 +596,9 @@ window.RouteEditor = (function () {
     const btn = $('rmConfirmBtn');
     btn.disabled = true;
     try {
-      const route = fromEditor ? await formRouteToSave() : pick(r);
-      await saveOne({ ...route, removed: removing, removed_date: removing ? date : '' });
+      const change = { removed: removing, removed_date: removing ? date : '' };
+      if (fromEditor) await saveRoute({ ...formRoute(), ...change });
+      else await saveOne({ ...pick(r), ...change });
       pending = null;
       confirmModal.hide();
       if (fromEditor) modal.hide();

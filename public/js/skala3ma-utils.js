@@ -170,6 +170,19 @@ function getColorByBgColor(bgColor)
 
 
     
+// route photos are stored as swatch_<route id>.webp and overwritten when replaced
+var swatchCacheBust = {};
+
+function bustSwatchCache(imgId) {
+    swatchCacheBust[imgId] = Date.now();
+}
+
+// URL of a route photo id (route.color_img), '' when it isn't one
+function swatchUrl(imgId) {
+    if (!/^swatch_[0-9A-Za-z-]{1,64}\.webp$/.test(imgId || '')) return '';
+    return `/image/${imgId}?fallback=0` + (swatchCacheBust[imgId] ? `&v=${swatchCacheBust[imgId]}` : '');
+}
+
 // colorImg = optional route swatch photo id (route.color_img); when set it is drawn instead of the colors
 function getColorSVGDiv(color1, color2, colorModifier, width, height, grade='', colorImg=''){
     var svg = getColorSVG(color1, color2, colorModifier, grade, width, height, colorImg);
@@ -187,8 +200,7 @@ function getColorSVG(color1, color2, colorModifier, grade='', width='90px', heig
     let bgSvg = `<svg width="${widthNum}" height="${heightNum}" viewBox="0 0 ${widthNum} ${heightNum}" xmlns="http://www.w3.org/2000/svg">\n<rect x="0" y="0" width="${widthNum}" height="${heightNum}" style="fill: ${color1}; stroke: ${color1};"/>`;
     // Overlay marble strokes if requested
     // blob: URLs are unsaved previews in the route editor
-    var imgHref = /^swatch_[0-9a-f]{32}\.webp$/.test(colorImg || '') ? `/image/${colorImg}?fallback=0`
-        : (/^blob:[\w:\/.\-]+$/.test(colorImg || '') ? colorImg : '');
+    var imgHref = swatchUrl(colorImg) || (/^blob:[\w:\/.\-]+$/.test(colorImg || '') ? colorImg : '');
     if (imgHref) {
         // color1 stays underneath as the placeholder while the photo loads
         baseSvg = bgSvg + `<image href="${imgHref}" x="0" y="0" width="${widthNum}" height="${heightNum}" preserveAspectRatio="xMidYMid slice"/></svg>`;

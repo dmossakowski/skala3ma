@@ -2841,9 +2841,13 @@ def image_route(img_id):
             
             #mime_type = 'application/octet-stream'  # Default MIME type
         
-        # sector photos and route swatches get a new id on every upload so they can be cached indefinitely
-        max_age = 31536000 if img_id.startswith(('sector_', 'swatch_')) else None
-        return send_from_directory(UPLOAD_FOLDER, img_id, mimetype=mime_type, max_age=max_age)
+        # sector photos get a new id on every upload so they can be cached indefinitely;
+        # route photos keep their name (swatch_<route id>) when replaced, so browsers revalidate them
+        max_age = 31536000 if img_id.startswith('sector_') else None
+        resp = send_from_directory(UPLOAD_FOLDER, img_id, mimetype=mime_type, max_age=max_age)
+        if img_id.startswith('swatch_'):
+            resp.cache_control.no_cache = True
+        return resp
     else:
         if request.args.get('fallback') == '0':
             abort(404)

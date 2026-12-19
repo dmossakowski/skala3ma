@@ -13,9 +13,11 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Route color swatch photos: a small crop of a hold photo stored in route['color_img'] and shown
-# instead of the flat color. The crop is done in the browser; the server only re-encodes it.
-# Swatches are never deleted automatically because activity attempts keep a snapshot of the route.
+# Route photos: a small square crop of a hold photo stored in route['color_img'], independent
+# of the route colors. The crop is done in the browser; the server only re-encodes it.
+# Each route has at most one file, swatch_<route id>.webp, overwritten on every new upload and
+# deleted with the photo or the route, so the uploads folder only holds photos of current routes.
+# Older swatches are named swatch_<random uuid>.webp and are 180x80; displays cover-fit both sizes.
 
 import io
 import os
@@ -25,17 +27,29 @@ import uuid
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_UPLOAD_BYTES = 1024 * 1024
-SWATCH_WIDTH = 180   # 2x the 90x40 swatch for high-density screens
-SWATCH_HEIGHT = 80
+SWATCH_WIDTH = 360   # 2x the 180x180 route details photo for high-density screens
+SWATCH_HEIGHT = 360
 
-SWATCH_IMG_ID_RE = re.compile(r'^swatch_[0-9a-f]{32}\.webp$')
+ROUTE_ID_RE = re.compile(r'^[0-9A-Za-z-]{1,64}$')
+SWATCH_IMG_ID_RE = re.compile(r'^swatch_[0-9A-Za-z-]{1,64}\.webp$')
 
 
-def save_route_swatch(stream, upload_folder):
-    """Store an uploaded crop as a SWATCH_WIDTH x SWATCH_HEIGHT WebP (metadata stripped).
+def swatch_id_for_route(route_id):
+    """The photo file name of a route, or None when the id can't be used in a file name."""
+    if not isinstance(route_id, str) or not ROUTE_ID_RE.match(route_id):
+        return None
+    return 'swatch_' + route_id + '.webp'
+
+
+def save_route_swatch(stream, upload_folder, route_id):
+    """Store an uploaded crop as the route's SWATCH_WIDTH x SWATCH_HEIGHT WebP (metadata stripped),
+    replacing the route's previous photo.
 
     Returns the image id; raises ValueError for invalid uploads.
     """
+    img_id = swatch_id_for_route(route_id)
+    if img_id is None:
+        raise ValueError('invalid route id')
     data = stream.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise ValueError('file too large (max %d KB)' % (MAX_UPLOAD_BYTES // 1024))
@@ -51,12 +65,26 @@ def save_route_swatch(stream, upload_folder):
     img = ImageOps.exif_transpose(img).convert('RGB')
     img = ImageOps.fit(img, (SWATCH_WIDTH, SWATCH_HEIGHT), Image.LANCZOS)
 
-    img_id = 'swatch_' + uuid.uuid4().hex + '.webp'
-    img.save(os.path.join(upload_folder, img_id), 'WEBP', quality=80, method=6)
+    # written next to the target and renamed so readers never see a half-written file
+    tmp_path = os.path.join(upload_folder, '.' + img_id + '.' + uuid.uuid4().hex + '.tmp')
+    try:
+        img.save(tmp_path, 'WEBP', quality=80, method=6)
+        os.replace(tmp_path, os.path.join(upload_folder, img_id))
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
     return img_id
 
 
+def delete_route_swatch(img_id, upload_folder):
+    """Remove a swatch file; anything that is not a swatch id is ignored."""
+    if isinstance(img_id, str) and SWATCH_IMG_ID_RE.match(img_id):
+        path = os.path.join(upload_folder, img_id)
+        if os.path.isfile(path):
+            os.remove(path)
+
+
 def valid_swatch_id(img_id, upload_folder):
-    """True when img_id names a swatch created by save_route_swatch."""
+    """True when img_id names an existing swatch file."""
     return (isinstance(img_id, str) and bool(SWATCH_IMG_ID_RE.match(img_id))
             and os.path.isfile(os.path.join(upload_folder, img_id)))

@@ -190,26 +190,5 @@ window.ImageCropper = (function () {
     });
   }
 
-  // Representative color of a crop: the most common color bucket, favouring saturated pixels
-  // so a colored hold wins over grey/white wall around it. Returns '#rrggbb'.
-  function dominantColor(canvas) {
-    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-    const buckets = new Map();
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      const weight = 1 + 3 * (max ? (max - min) / max : 0);
-      const key = (r >> 5) << 6 | (g >> 5) << 3 | (b >> 5);
-      const e = buckets.get(key) || { w: 0, r: 0, g: 0, b: 0 };
-      e.w += weight; e.r += r * weight; e.g += g * weight; e.b += b * weight;
-      buckets.set(key, e);
-    }
-    let best = null;
-    buckets.forEach(e => { if (!best || e.w > best.w) best = e; });
-    if (!best) return '#cccccc';
-    const hex = v => Math.round(v / best.w).toString(16).padStart(2, '0');
-    return '#' + hex(best.r) + hex(best.g) + hex(best.b);
-  }
-
-  return { open, dominantColor, load: loadCropper };
+  return { open, load: loadCropper };
 })();
