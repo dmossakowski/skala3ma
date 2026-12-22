@@ -812,10 +812,10 @@ def search_all_users(search_string):
 
     # Rank exact matches (or exact email local part) first, then prefixes, so that
     # short names like "Luc" are not pushed out of the result limit by "Lucas"/"Lucie".
+    # Only confirmed users are returned: unconfirmed accounts are hidden from permission lists.
     query = '''
     SELECT id, email, jsondata, added_at FROM ''' + USERS_TABLE + '''
-    WHERE (''' + ' OR '.join(f"{f} LIKE :contains ESCAPE '\\'" for f in fields[:4]) + ''')
-    OR ''' + fields[4] + ''' LIKE :contains ESCAPE '\\'
+    WHERE (''' + ' OR '.join(f"{f} LIKE :contains ESCAPE '\\'" for f in fields) + ''')
     AND json_extract(jsondata, '$.is_confirmed') = true
     ORDER BY CASE
         WHEN ''' + ' OR '.join(f"{f} = :term" for f in fields) + ''' OR ''' + fields[4] + ''' LIKE :prefix || '@%' ESCAPE '\\' THEN 0

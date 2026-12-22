@@ -456,16 +456,20 @@ def competition_admin_post(competition_id):
 
     if permission_admin_user is not None:
         user2 = competitionsEngine.get_user(user_id)
-        competitionsEngine.modify_user_permissions_to_competition(user2, competition_id)
-        competitionsEngine.add_user_permission_edit_competition(user2)
-        resultMessage= "User added as a competition admin"
+        if user2 is None or user2.is_confirmed is not True:
+            resultError = "User not found or not confirmed"
+            logging.error("User not found or not confirmed in permission_admin_user "+str(user_id))
+        else:
+            competitionsEngine.modify_user_permissions_to_competition(user2, competition_id)
+            competitionsEngine.add_user_permission_edit_competition(user2)
+            resultMessage= "User added as a competition admin"
 
 
     if permission_scorer_user is not None:
         user2 = competitionsEngine.get_user(user_id)
-        if user2 is None:
-            resultError = "User not found"
-            logging.error("User not found  in permission_scorer_user "+user_id)
+        if user2 is None or user2.is_confirmed is not True:
+            resultError = "User not found or not confirmed"
+            logging.error("User not found or not confirmed in permission_scorer_user "+str(user_id))
         else:
             competitionsEngine.modify_user_permissions_to_competition(user2, competition_id)
             competitionsEngine.add_user_permission_update_routes(user2)

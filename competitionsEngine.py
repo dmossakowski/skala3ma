@@ -1877,17 +1877,17 @@ def can_update_presence(user, competition):
 
 
 def add_user_permission_create_competition(user):
-    skala_db.add_user_permission(user,'create_competition')
+    return skala_db.add_user_permission(user,'create_competition')
 
 
 def add_user_permission_create_gym(user):
-    skala_db.add_user_permission(user,'create_gym')
+    return skala_db.add_user_permission(user,'create_gym')
 
 def add_user_permission_update_routes(user):
-    skala_db.add_user_permission(user,'update_routes')
+    return skala_db.add_user_permission(user,'update_routes')
 
 def add_user_permission_edit_competition(user):
-    skala_db.add_user_permission(user,'edit_competition')
+    return skala_db.add_user_permission(user,'edit_competition')
 
 
 def has_permission_for_gym(gym_id, user):
