@@ -633,6 +633,107 @@ def admin_delete_user_row(user_id):
             db.close()
 
 
+_MERGE_PERMISSION_LISTS = ('general', 'users', 'competitions', 'gyms')
+
+
+def admin_merge_users(source_id, target_id, dry_run=True, delete_source=False):
+    """Re-points everything referencing source_id (competition registrations, routes_climbed, activities,
+    journeys, dependents' guardian_id) to target_id and adds the source's permissions to the target.
+    Competitions where both are registered are reported as conflicts and left untouched.
+    The source row is deleted only when delete_source is set and there are no conflicts."""
+    if not source_id or not target_id:
+        raise ValueError('source and target ids are required')
+    if source_id == target_id:
+        raise ValueError('source and target must be different users')
+
+    with DatabaseLock(sql_lock):
+        db = lite.connect(COMPETITIONS_DB)
+        try:
+            cursor = db.cursor()
+            users = {}
+            for uid in (source_id, target_id):
+                found = cursor.execute('SELECT jsondata FROM ' + USERS_TABLE + ' WHERE id=?', [uid]).fetchone()
+                if found is None:
+                    raise ValueError('user not found: ' + uid)
+                try:
+                    users[uid] = json.loads(found[0])
+                except (TypeError, ValueError):
+                    raise ValueError('invalid jsondata for user ' + uid)
+                if not isinstance(users[uid], dict):
+                    raise ValueError('invalid jsondata for user ' + uid)
+                if users[uid].get('account_type') == 'supervised':
+                    raise ValueError('cannot merge supervised account ' + uid)
+            source, target = users[source_id], users[target_id]
+
+            report = {'competitions': [], 'conflicts': [], 'routes_climbed': 0, 'activities': 0, 'journeys': 0,
+                      'dependents': 0, 'permissions_added': 0, 'password_copied': False, 'source_deleted': False}
+
+            comps = cursor.execute(
+                'SELECT id, jsondata FROM ' + COMPETITIONS_TABLE +
+                " WHERE json_valid(jsondata) AND json_type(jsondata, '$.climbers.\"' || ? || '\"') IS NOT NULL",
+                [source_id]).fetchall()
+            for comp_id, raw in comps:
+                comp = json.loads(raw)
+                climbers = comp['climbers']
+                entry = {'id': comp_id, 'name': comp.get('name'), 'date': comp.get('date')}
+                if target_id in climbers:
+                    report['conflicts'].append(entry)
+                    continue
+                # keep insertion order: registered/waiting status is derived from it
+                comp['climbers'] = {(target_id if k == source_id else k): v for k, v in climbers.items()}
+                if isinstance(comp['climbers'][target_id], dict):
+                    comp['climbers'][target_id]['id'] = target_id
+                report['competitions'].append(entry)
+                cursor.execute('UPDATE ' + COMPETITIONS_TABLE + ' SET jsondata=? WHERE id=?', [json.dumps(comp), comp_id])
+
+            for table, column in (('routes_climbed', 'climberId'), ('activities', 'user_id'), ('journeys', 'user_id')):
+                cursor.execute(f'UPDATE {table} SET {column}=? WHERE {column}=?', [target_id, source_id])
+                report[table] = cursor.rowcount
+
+            dependents = cursor.execute('SELECT id, jsondata FROM ' + USERS_TABLE +
+                                        " WHERE json_valid(jsondata) AND json_extract(jsondata, '$.guardian_id') = ?",
+                                        [source_id]).fetchall()
+            for dep_id, raw in dependents:
+                dep = json.loads(raw)
+                dep['guardian_id'] = target_id
+                cursor.execute('UPDATE ' + USERS_TABLE + ' SET jsondata=? WHERE id=?', [json.dumps(dep), dep_id])
+            report['dependents'] = len(dependents)
+
+            source_perms = source.get('permissions') if isinstance(source.get('permissions'), dict) else {}
+            target_perms = target.get('permissions') if isinstance(target.get('permissions'), dict) else {}
+            for key in _MERGE_PERMISSION_LISTS:
+                merged = list(target_perms.get(key) or [])
+                for item in source_perms.get(key) or []:
+                    if item not in merged and item not in _PLACEHOLDER_COMPETITION_IDS:
+                        merged.append(item)
+                        report['permissions_added'] += 1
+                if merged or key in target_perms:
+                    target_perms[key] = merged
+            if source_perms.get('godmode') and not target_perms.get('godmode'):
+                target_perms['godmode'] = True
+                report['permissions_added'] += 1
+            target['permissions'] = target_perms
+
+            if source.get('password') and not target.get('password'):
+                target['password'] = source['password']
+                report['password_copied'] = True
+
+            cursor.execute('UPDATE ' + USERS_TABLE + ' SET jsondata=? WHERE id=?', [json.dumps(target), target_id])
+
+            if delete_source and not report['conflicts']:
+                cursor.execute('DELETE FROM ' + USERS_TABLE + ' WHERE id=?', [source_id])
+                report['source_deleted'] = cursor.rowcount == 1
+
+            if dry_run:
+                db.rollback()
+                report['source_deleted'] = False
+            else:
+                db.commit()
+            return report
+        finally:
+            db.close()
+
+
 def get_all_gyms():
     return _get_gyms()
 
