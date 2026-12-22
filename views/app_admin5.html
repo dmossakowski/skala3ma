@@ -61,6 +61,11 @@
 				<button class="btn btn-sm btn-default" onclick="openRow(currentId)">Reload from DB</button>
 				<button class="btn btn-sm btn-info" onclick="columnsFromJson()">Fill email column from JSON</button>
 				<button class="btn btn-sm btn-warning" onclick="fixJsonId()">Set json.id = row id</button>
+				<span style="margin-left: 15px; white-space: nowrap;">
+					<input type="text" class="form-control input-sm mono" id="mergeFromId" placeholder="user id to merge into this one" style="display: inline-block; width: 290px;">
+					<button class="btn btn-sm btn-warning" onclick="mergeFrom()" title="Move registrations, routes, activities, journeys, dependents and permissions of that user onto this row">Merge from</button>
+					<label style="font-weight: normal; margin-left: 4px;"><input type="checkbox" id="mergeDeleteSource" checked> delete source row after</label>
+				</span>
 				<button class="btn btn-sm btn-danger pull-right" onclick="deleteRow()">Delete row</button>
 			</div>
 			<div class="row">
@@ -231,6 +236,7 @@ function renderRefs(refs) {
 		`<b>Activities:</b> ${refs.activities} &nbsp; <b>Journeys:</b> ${refs.journeys} &nbsp; <b>routes_climbed:</b> ${refs.routes_climbed}<br>` +
 		`<b>Other rows with the same email (${refs.same_email_rows.length})</b>` +
 		list(refs.same_email_rows, u => `<a href="#${esc(u.id)}" class="mono" onclick="openRow('${esc(u.id)}'); return false;">${esc(u.id)}</a> ` +
+			`<a href="#" class="small" onclick="document.getElementById('mergeFromId').value='${esc(u.id)}'; return false;">[merge from]</a> ` +
 			`${esc(u.name || '')} <span class="text-muted">${esc(u.added_at)}</span> ${u.is_confirmed ? '' : '<span class="text-danger">unconfirmed</span>'}`);
 }
 
@@ -239,6 +245,7 @@ async function openRow(id) {
 		const data = await api('GET', API + '/' + encodeURIComponent(id));
 		originalRow = data.row;
 		currentRefs = data.references;
+		if (id !== currentId) document.getElementById('mergeFromId').value = '';
 		currentId = id;
 		location.hash = id;
 		document.getElementById('editorPanel').style.display = '';
@@ -359,6 +366,33 @@ async function saveRow() {
 		await openRow(currentId);
 	} catch (e) {
 		showAlert('Save failed: ' + e.message, 'danger');
+	}
+}
+
+async function mergeFrom() {
+	const source = document.getElementById('mergeFromId').value.trim();
+	if (!source || source === currentId) return showAlert('Enter a different source user id', 'warning');
+	const deleteSource = document.getElementById('mergeDeleteSource').checked;
+	const url = API + '/' + encodeURIComponent(currentId) + '/merge-from';
+	const compNames = list => list.map(c => `  ${c.name || c.id} ${c.date || ''}`).join('\n');
+	try {
+		const r = (await api('POST', url, {source_id: source, dry_run: true})).report;
+		const msg = `Merge user\n${source}\nINTO this row\n${currentId}?\n\n` +
+			`Competition registrations moved: ${r.competitions.length}\n` +
+			(r.conflicts.length ? `CONFLICTS (both registered, left on source):\n${compNames(r.conflicts)}\n` : '') +
+			`routes_climbed: ${r.routes_climbed}, activities: ${r.activities}, journeys: ${r.journeys}, dependents: ${r.dependents}\n` +
+			`Permissions added: ${r.permissions_added}` + (r.password_copied ? '\nPassword hash copied from source' : '') +
+			(deleteSource ? (r.conflicts.length ? '\n\nSource row will NOT be deleted because of conflicts.' : '\n\nThe source row will be DELETED.') : '');
+		if (!confirm(msg)) return;
+		const done = (await api('POST', url, {source_id: source, dry_run: false, delete_source: deleteSource})).report;
+		showAlert(`Merged ${source}: ${done.competitions.length} competitions moved` +
+			(done.conflicts.length ? `, ${done.conflicts.length} conflicts left on source` : '') +
+			(done.source_deleted ? ', source row deleted' : ''), done.conflicts.length ? 'warning' : 'success');
+		document.getElementById('mergeFromId').value = '';
+		await loadRows();
+		await openRow(currentId);
+	} catch (e) {
+		showAlert('Merge failed: ' + e.message, 'danger');
 	}
 }
 

@@ -865,6 +865,29 @@ def admin_delete_user_row(user_id):
     return jsonify({'success': True, 'deleted': deleted})
 
 
+@skala_admin_api.route('/users/<user_id>/merge-from', methods=['POST'])
+@admin_required
+def admin_merge_user_from(user_id):
+    """Moves all references of source_id onto user_id. JSON body: {source_id, dry_run=true, delete_source=false}."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'invalid_body'}), 400
+    source_id = str(data.get('source_id') or '').strip()
+    dry_run = data.get('dry_run', True) is not False
+    delete_source = data.get('delete_source') is True
+    if delete_source and not dry_run:
+        current_user = skala_db.get_user_by_email(session.get('email'))
+        if current_user is not None and current_user.id == source_id:
+            return jsonify({'success': False, 'error': 'cannot_delete_self', 'message': 'You cannot delete your own account'}), 400
+    try:
+        report = skala_db.admin_merge_users(source_id, user_id, dry_run=dry_run, delete_source=delete_source)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': 'invalid_data', 'message': str(e)}), 400
+    if not dry_run:
+        logging.info(f"Admin {session.get('email')} merged user {source_id} into {user_id}: {report}")
+    return jsonify({'success': True, 'report': report})
+
+
 # ============= Health Check =============
 
 @skala_admin_api.route('/health', methods=['GET'])
