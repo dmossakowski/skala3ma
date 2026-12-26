@@ -84,9 +84,11 @@ window.ImageCropper = (function () {
   }
 
   // Makes colors pop: white balance, then stretches luminance between the 1st and 99th percentile
-  // (limited, so a flat photo isn't turned into noise), then boosts saturation. Done per pixel
+  // (limited, so a flat photo isn't turned into noise), then mildly boosts saturation. Done per pixel
   // because canvas ctx.filter isn't available in older Safari.
-  function enhanceCanvas(canvas, { saturation = 1.15, maxStretch = 1.6 } = {}) {
+  // The stretch shifts all channels by the same luminance delta instead of scaling each channel,
+  // which would push hues toward the dominant channel (yellow -> orange, pink -> red).
+  function enhanceCanvas(canvas, { saturation = 1.08, maxStretch = 1.35 } = {}) {
     const ctx = canvas.getContext('2d');
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const d = imageData.data;
@@ -101,11 +103,12 @@ window.ImageCropper = (function () {
     lo = Math.max(0, mid - range / 2);
     const scale = 255 / range;
     for (let i = 0; i < d.length; i += 4) {
-      const r = (d[i] - lo) * scale, g = (d[i + 1] - lo) * scale, b = (d[i + 2] - lo) * scale;
-      const y = luma(r, g, b);
-      d[i] = clamp(y + (r - y) * saturation);
-      d[i + 1] = clamp(y + (g - y) * saturation);
-      d[i + 2] = clamp(y + (b - y) * saturation);
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const y0 = luma(r, g, b);
+      const y = clamp((y0 - lo) * scale);
+      d[i] = clamp(y + (r - y0) * saturation);
+      d[i + 1] = clamp(y + (g - y0) * saturation);
+      d[i + 2] = clamp(y + (b - y0) * saturation);
     }
     ctx.putImageData(imageData, 0, 0);
   }

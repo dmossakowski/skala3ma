@@ -1445,7 +1445,7 @@ def getCompetitionPermissions(competitionId):
     seen_ids = set()
     for userd in users:
         user = User.from_dict(userd)
-        # unconfirmed accounts cannot log in; duplicate rows can share the same user id
+        # unconfirmed accounts cannot log in
         if user.is_confirmed is not True or user.id in seen_ids:
             continue
         seen_ids.add(user.id)
