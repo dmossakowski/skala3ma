@@ -953,15 +953,14 @@ def get_users_with_competition_id(competition_id):
     
     # Query to retrieve users with the specified competition ID in their permissions
     query = """
-    SELECT jsondata
+    SELECT climbers.id, climbers.jsondata
     FROM climbers, json_tree(climbers.jsondata, '$.permissions.competitions')
     WHERE json_tree.value = ?
     """
     cursor.execute(query, (competition_id,))
     users = cursor.fetchall()
 
-    # List to store users with the specified competition ID in their permissions
-    filtered_users = [json.loads(user[0]) for user in users]
+    filtered_users = [_user_dict_with_row_id(row_id, raw) for row_id, raw in users]
 
     # Close the database connection
     conn.close()
@@ -974,13 +973,20 @@ def get_users_with_gym_id(gym_id):
     conn = lite.connect(COMPETITIONS_DB)
     try:
         rows = conn.execute("""
-            SELECT DISTINCT climbers.jsondata
+            SELECT DISTINCT climbers.id, climbers.jsondata
             FROM climbers, json_each(climbers.jsondata, '$.permissions.gyms')
             WHERE json_each.value = ?
         """, (gym_id,)).fetchall()
     finally:
         conn.close()
-    return [json.loads(row[0]) for row in rows]
+    return [_user_dict_with_row_id(row_id, raw) for row_id, raw in rows]
+
+
+def _user_dict_with_row_id(row_id, raw):
+    """User JSON whose id is the climbers.id column (jsondata.id can be stale on copied rows)."""
+    user = json.loads(raw)
+    user['id'] = row_id
+    return user
 
 
 

@@ -398,6 +398,28 @@
 
                 modal.style.display = "none";
                 document.documentElement.classList.remove('route-modal-open');
+                setRouteUrlParam(null);
+            }
+
+            // keeps ?route=<id> in the address bar so an open route can be shared
+            function setRouteUrlParam(routeId) {
+                var url = new URL(window.location.href);
+                if (routeId) url.searchParams.set('route', routeId);
+                else url.searchParams.delete('route');
+                if (url.href !== window.location.href) history.replaceState(history.state, '', url);
+            }
+
+            function openRouteFromUrl() {
+                var routeId = new URLSearchParams(window.location.search).get('route');
+                if (!routeId || !table) return;
+                var row = table.getRow(routeId);
+                if (!row) {
+                    setRouteUrlParam(null);
+                    return;
+                }
+                routeDetail(row.getData());
+                showModal();
+                row.select();
             }
   
         function showRatingUi()
@@ -1089,6 +1111,7 @@
           table.on("rowClick", function(e, row){
             routeDetail(row.getData());
             showModal();
+            setRouteUrlParam(row.getData().id);
             row.toggleSelect();
           });
 
@@ -1109,6 +1132,7 @@
         
 
         table.on("tableBuilt", function(){
+            openRouteFromUrl();
             table.on("dataSorting", function(sorters){
             //sorters - an array of the sorters currently applied
             
