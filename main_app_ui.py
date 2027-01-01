@@ -154,10 +154,9 @@ def set_language(language=None):
     origin = request.headers.get('Referer')
     
     # Redirect to the origin if it's not None, otherwise redirect to the home page
-    if origin:
-        return redirect(origin)
-    else:
-        return redirect("/")
+    response = redirect(origin if origin else "/")
+    response.set_cookie('language', session['language'], max_age=31536000, samesite='Lax')
+    return response
 
 
 def login_required(fn):

@@ -96,6 +96,9 @@
 <script>
 
 
+   // Language the server rendered this page in; reloadTranslations() keeps localStorage in sync with it
+   window.SERVER_LANGUAGE = {{ (session.get('language') or '')|tojson }};
+
    document.addEventListener('DOMContentLoaded', () => {
     // Load the language pack and replace 
     //const userLang = navigator.language || navigator.userLanguage;
@@ -109,7 +112,12 @@ function loadTranslations(languagePack, force=false) {
 
     //console.log('Loading translations for language pack:', languagePack, 'force:', force);
     loadLanguagePack(languagePack, force).then(() => {
-        // Call other functions that depend on translations being loaded
+        // Server-rendered text (e.g. table headers) only changes on reload; the new
+        // language is already in the 'language' cookie and the session.
+        if (window.SERVER_LANGUAGE && window.SERVER_LANGUAGE !== languagePack) {
+            window.location.reload();
+            return;
+        }
         initializeApp();
     }).catch(error => {
         console.error('Failed to load language pack:', error);
