@@ -562,6 +562,18 @@
                   }
                   /* in a page title bar (#route-filters-slot) the filters are icon-only buttons */
                   #route-filters-slot .rf-label { display: none; }
+                  /* line group summary: 4 swatches per row, the rest spill to the next row; swatches shrink on narrow screens */
+                  .line-swatches {
+                    display: grid;
+                    grid-template-columns: repeat(4, minmax(0, max-content));
+                    gap: 4px 10px;
+                    /* the group row is as wide as the scrollable table, so cap to the screen (minus the header indent) */
+                    max-width: min(100%, calc(100vw - 4rem));
+                  }
+                  .line-swatch-item { display: flex; align-items: center; gap: 4px; min-width: 0; }
+                  .line-swatch { flex: 0 1 55px; min-width: 24px; }
+                  .line-swatch svg { display: block; width: 100%; height: auto; }
+                  .line-swatch-grade { flex: none; font-weight: normal; }
                 </style>
                 {% set rf_recent = reference_data['current_language'].route_recent_filter or 'New routes' %}
                 {% set rf_takedown = reference_data['current_language'].route_takedown_filter or 'Coming down only' %}
@@ -891,15 +903,17 @@
       }
 
       function lineGroupHeader(value, count, data, group){
-        var colorDivs = "";
+        var items = "";
         for (let i = 0; i < count; i++) {
-            colorDivs += getColorSVGDiv(data[i].color1, data[i].color2, data[i].color_modifier, '55px', '26px',data[i].grade, data[i].color_img)+
-            `${data[i].average_user_grade||''}  &nbsp;&nbsp;&nbsp;`;
+            var d = data[i];
+            items += `<div class="line-swatch-item">` +
+                `<div class="line-swatch">${getColorSVG(d.color1, d.color2, d.color_modifier, d.grade, '55px', '26px', d.color_img)}</div>` +
+                `<div class="line-swatch-grade">${escapeSectorHtml(d.average_user_grade || '')}</div>` +
+            `</div>`;
         }
-        const encompassingDiv = `<div style="display: flex; gap: 3px;">${colorDivs}</div>`;
 
-        return "<span style='font-size: 1.0rem'> {{reference_data['current_language'].line}}   " +value +
-            encompassingDiv+ "</span>";
+        return "<span style='font-size: 1.0rem'> {{reference_data['current_language'].line}}   " + value +
+            `<div class="line-swatches">${items}</div></span>`;
       }
     
       // rendered by Tabulator after replaceTranslations() ran, so translate here
