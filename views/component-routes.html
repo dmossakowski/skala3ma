@@ -562,32 +562,50 @@
                   }
                   /* in a page title bar (#route-filters-slot) the filters are icon-only buttons */
                   #route-filters-slot .rf-label { display: none; }
-                  /* line group summary: 4 swatches per row, the rest spill to the next row; swatches shrink on narrow screens */
+                  /* line group summary: wraps only when the swatches don't fit the screen */
                   .line-swatches {
-                    display: grid;
-                    grid-template-columns: repeat(4, minmax(0, max-content));
+                    display: flex;
+                    flex-wrap: wrap;
                     gap: 4px 10px;
                     /* the group row is as wide as the scrollable table, so cap to the screen (minus the header indent) */
                     max-width: min(100%, calc(100vw - 4rem));
+                  }
+                  /* phones: 4 swatches per row, shrinking to fit */
+                  @media (max-width: 575.98px) {
+                    .line-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, max-content)); }
                   }
                   .line-swatch-item { display: flex; align-items: center; gap: 4px; min-width: 0; }
                   .line-swatch { flex: 0 1 55px; min-width: 24px; }
                   .line-swatch svg { display: block; width: 100%; height: auto; }
                   .line-swatch-grade { flex: none; font-weight: normal; }
                 </style>
-                {% set rf_recent = reference_data['current_language'].route_recent_filter or 'New routes' %}
-                {% set rf_takedown = reference_data['current_language'].route_takedown_filter or 'Coming down only' %}
-                <div id="route-filters" class="d-flex flex-wrap align-items-center gap-2 mx-2 my-2">
-                <div id="recent-filter" style="display:none;">
-                    <input class="btn-check" type="checkbox" autocomplete="off" id="recentFilterToggle">
-                    <label class="btn btn-sm skala-filter-btn" for="recentFilterToggle" title="{{ rf_recent }}" aria-label="{{ rf_recent }}">
-                        <i class="bi bi-arrow-bar-up"></i><span class="rf-label"> <span data-translate-key="route_recent_filter">{{ rf_recent }}</span></span></label>
+                {% set lang = reference_data['current_language'] %}
+                {% set rf_title = lang.route_filter or 'Filter routes' %}
+                {% set rf_clear = lang.route_filter_clear or 'Clear filters' %}
+                <!-- only shown on pages that enable filters (configureRoutesTable({filters: true})) -->
+                <div id="route-filters" class="d-flex d-none flex-wrap align-items-center gap-2 mx-2 my-2">
+                    <button type="button" id="routeFilterBtn" class="btn btn-sm skala-filter-btn position-relative" title="{{ rf_title }}" aria-label="{{ rf_title }}">
+                        <i class="bi bi-funnel"></i><span class="rf-label"> <span data-translate-key="route_filter">{{ rf_title }}</span></span>
+                        <span id="routeFilterCount" class="badge rounded-pill text-bg-danger position-absolute top-0 start-100 translate-middle" style="display:none;"></span>
+                    </button>
                 </div>
-                <div id="takedown-filter" style="display:none;">
-                    <input class="btn-check" type="checkbox" autocomplete="off" id="takedownFilterToggle">
-                    <label class="btn btn-sm skala-filter-btn" for="takedownFilterToggle" title="{{ rf_takedown }}" aria-label="{{ rf_takedown }}">
-                        <i class="bi bi-arrow-bar-down"></i><span class="rf-label"> <span data-translate-key="route_takedown_filter">{{ rf_takedown }}</span></span></label>
-                </div>
+                <div class="modal fade" id="routeFilterModal" tabindex="-1" aria-labelledby="routeFilterTitle" aria-hidden="true">
+                  <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+                    <div class="modal-content">
+                      <div class="modal-header">
+                        <h5 class="modal-title" id="routeFilterTitle"><i class="bi bi-funnel"></i> <span data-translate-key="route_filter">{{ rf_title }}</span></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ lang.close or 'Close' }}"></button>
+                      </div>
+                      <div class="modal-body" id="routeFilterBody"></div>
+                      <div class="modal-footer justify-content-between">
+                        <span id="routeFilterShown" class="text-secondary"></span>
+                        <span class="d-flex gap-2">
+                          <button type="button" class="btn btn-outline-secondary" id="routeFilterClearBtn" data-translate-key="route_filter_clear">{{ rf_clear }}</button>
+                          <button type="button" class="btn btn-success" data-bs-dismiss="modal" data-translate-key="close">{{ lang.close or 'Close' }}</button>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <script>
                   // pages with a title bar provide #route-filters-slot for the filter buttons
@@ -634,11 +652,14 @@
             user_can_edit_gym: false,
             routes: null,
             // YYYY-MM-DD picking the gym's sector layout; empty means today
-            sectorDate: ''
+            sectorDate: '',
+            // filter button + dialog, with the filters kept in the URL (gym topo only)
+            filters: false
             };
 
             // Merge default settings with user-provided settings
             routesTableConfig = { ...defaultConfig, ...userConfig };
+            if (routesTableConfig.filters) document.getElementById('route-filters').classList.remove('d-none');
             RouteEditor.init({
                 gymid: routesTableConfig.gymid,
                 routesid: routesTableConfig.routeListId,
@@ -669,12 +690,11 @@
           })
           .catch(error => console.error(error));
       
-            var sectorsLoaded = routesTableConfig.groupBy === 'line'
-              ? apiFetch(`/api1/gym/${routesTableConfig.gymid}/sectors?date=${encodeURIComponent(routesTableConfig.sectorDate || '')}`)
+            // sectors are always loaded: the filters use them even when the table is not grouped by line
+            var sectorsLoaded = apiFetch(`/api1/gym/${routesTableConfig.gymid}/sectors?date=${encodeURIComponent(routesTableConfig.sectorDate || '')}`)
                   .then(response => response.ok ? response.json() : null)
                   .then(data => setSectorLayout(data && data.active))
-                  .catch(error => console.error(error))
-              : Promise.resolve();
+                  .catch(error => console.error(error));
           
             if (Array.isArray(routesTableConfig.routes)) {
               routes = routesTableConfig.routes;
@@ -923,38 +943,228 @@
         return '<span class="badge text-bg-warning"><i class="bi bi-arrow-bar-down"></i> ' + escapeSectorHtml(label) + '</span>';
       }
 
-      var RECENT_ROUTE_DAYS = 90;
-
       // opendate is YYYY-MM-DD from the editor; legacy free-text dates ("oct.-19") never count as recent
-      function isRecentRoute(data){
+      function isRecentRoute(data, days){
         var opened = String((data && data.opendate) || '');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(opened)) return false;
-        var cutoff = new Date(Date.now() - RECENT_ROUTE_DAYS * 864e5).toLocaleDateString('en-CA');
+        var cutoff = new Date(Date.now() - days * 864e5).toLocaleDateString('en-CA');
         return opened >= cutoff;
       }
 
-      // each toggle is only shown when at least one route matches it (or it is already on)
-      function updateRouteFilterVisibility(){
-        [['takedown-filter', 'takedownFilterToggle', r => r.takedown_planned],
-         ['recent-filter', 'recentFilterToggle', isRecentRoute]].forEach(([boxId, toggleId, match]) => {
-          var box = document.getElementById(boxId);
-          if (!box) return;
-          var any = (routes || []).some(r => r && match(r));
-          box.style.display = any || document.getElementById(toggleId).checked ? 'block' : 'none';
-        });
+      // ---- route filters (gym topo only). The state is kept in the URL so a filtered view can be shared:
+      // ?sector=<id>,<id>&line=3,4&gmin=5c&gmax=6b%2B&stars=2&new=90&down=1 - unknown values are ignored
+      {% set lang = reference_data['current_language'] %}
+      var FILTER_LABELS = {
+        sector: {{ (lang.sector or 'Sector')|tojson }},
+        line: {{ (lang.line or 'Line')|tojson }},
+        grade: {{ (lang.grade or 'Grade')|tojson }},
+        route_filter_any: {{ (lang.route_filter_any or 'Any')|tojson }},
+        route_filter_grade_from: {{ (lang.route_filter_grade_from or 'From')|tojson }},
+        route_filter_grade_to: {{ (lang.route_filter_grade_to or 'To')|tojson }},
+        route_filter_min_rating: {{ (lang.route_filter_min_rating or 'Minimum rating')|tojson }},
+        route_filter_added: {{ (lang.route_filter_added or 'Added in the last')|tojson }},
+        route_filter_days: {{ (lang.route_filter_days or 'days')|tojson }},
+        route_takedown_filter: {{ (lang.route_takedown_filter or 'Coming down only')|tojson }},
+        route_filter_no_results: {{ (lang.route_filter_no_results or 'No routes match the filters.')|tojson }},
+        route_filter_clear: {{ (lang.route_filter_clear or 'Clear filters')|tojson }},
+        route_filter_shown: {{ (lang.route_filter_shown or 'routes shown')|tojson }}
+      };
+      // the dialog is built after replaceTranslations() ran, so translate here (page language as fallback)
+      function filterText(key){
+        var v = getTranslation(key);
+        return v && v !== key ? v : FILTER_LABELS[key];
       }
 
-      document.getElementById('takedownFilterToggle').addEventListener('change', function(e){
-        if (!table) return;
-        if (e.target.checked) table.addFilter('takedown_planned', '=', true);
-        else table.removeFilter('takedown_planned', '=', true);
+      var FILTER_PARAMS = ['sector', 'line', 'gmin', 'gmax', 'stars', 'new', 'down'];
+      var FILTER_DAYS = [30, 90, 180, 365];
+      var FILTER_MAX_DAYS = 3650;
+      var routeFilters = emptyRouteFilters();
+      var routeFilterModal = null;
+
+      function emptyRouteFilters(){
+        return {sector: [], line: [], gmin: '', gmax: '', stars: 0, newDays: 0, down: false};
+      }
+
+      function routeLineKey(r){
+        return String(r.line ?? '').trim();
+      }
+
+      // position in the editor's grade list; '?' and legacy grades are not proper grades (-1)
+      function gradeIndex(grade){
+        return grade && grade !== '?' ? RouteEditor.GRADES.indexOf(grade) : -1;
+      }
+
+      // the dialog only offers values the routes actually have
+      function filterSectorOptions(){
+        var used = new Set((routes || []).map(r => lineToSectorId[routeLineKey(r)]).filter(Boolean));
+        return Object.values(sectorsById).sort((a, b) => a.index - b.index).map(e => e.sector).filter(s => used.has(s.id));
+      }
+
+      function filterLineOptions(){
+        var lines = new Set((routes || []).map(routeLineKey).filter(Boolean));
+        return [...lines].sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
+      }
+
+      // used proper grades, plus the current bounds so a shared link still shows what it filters on
+      function filterGradeOptions(){
+        var grades = new Set((routes || []).map(r => r.grade).filter(g => gradeIndex(g) >= 0));
+        [routeFilters.gmin, routeFilters.gmax].forEach(g => { if (g) grades.add(g); });
+        return [...grades].sort((a, b) => gradeIndex(a) - gradeIndex(b));
+      }
+
+      function readRouteFiltersFromUrl(){
+        var p = new URLSearchParams(window.location.search);
+        var list = k => [...new Set((p.get(k) || '').split(',').map(s => s.trim()).filter(Boolean))];
+        var lines = new Set(filterLineOptions());
+        var f = emptyRouteFilters();
+        f.sector = list('sector').filter(id => sectorsById[id]);
+        f.line = list('line').filter(l => lines.has(l));
+        f.gmin = gradeIndex(p.get('gmin')) >= 0 ? p.get('gmin') : '';
+        f.gmax = gradeIndex(p.get('gmax')) >= 0 ? p.get('gmax') : '';
+        if (f.gmin && f.gmax && gradeIndex(f.gmin) > gradeIndex(f.gmax)) [f.gmin, f.gmax] = [f.gmax, f.gmin];
+        var stars = p.get('stars') || '';
+        f.stars = /^[1-3]$/.test(stars) ? Number(stars) : 0;
+        var days = p.get('new') || '';
+        f.newDays = /^\d{1,4}$/.test(days) && Number(days) >= 1 && Number(days) <= FILTER_MAX_DAYS ? Number(days) : 0;
+        f.down = ['1', 'true'].includes(p.get('down'));
+        return f;
+      }
+
+      function writeRouteFiltersToUrl(){
+        var url = new URL(window.location.href);
+        var f = routeFilters;
+        FILTER_PARAMS.forEach(k => url.searchParams.delete(k));
+        var set = (k, v) => { if (v) url.searchParams.set(k, v); };
+        set('sector', f.sector.join(','));
+        set('line', f.line.join(','));
+        set('gmin', f.gmin);
+        set('gmax', f.gmax);
+        set('stars', f.stars ? String(f.stars) : '');
+        set('new', f.newDays ? String(f.newDays) : '');
+        set('down', f.down ? '1' : '');
+        if (url.href !== window.location.href) history.replaceState(history.state, '', url);
+      }
+
+      // a grade range counts as one filter
+      function activeRouteFilterCount(){
+        var f = routeFilters;
+        return [f.sector.length, f.line.length, f.gmin || f.gmax, f.stars, f.newDays, f.down].filter(Boolean).length;
+      }
+
+      function routeMatchesFilters(r){
+        var f = routeFilters;
+        if (f.sector.length && !f.sector.includes(lineToSectorId[routeLineKey(r)])) return false;
+        if (f.line.length && !f.line.includes(routeLineKey(r))) return false;
+        if (f.gmin || f.gmax){
+          var gi = gradeIndex(r.grade);
+          if (gi < 0) return false;
+          if (f.gmin && gi < gradeIndex(f.gmin)) return false;
+          if (f.gmax && gi > gradeIndex(f.gmax)) return false;
+        }
+        // same rounding as the stars shown in the table; unrated routes never match
+        if (f.stars && !(Number(r.rating_count || 0) > 0 && Math.round(Number(r.rating_avg || 0)) >= f.stars)) return false;
+        if (f.newDays && !isRecentRoute(r, f.newDays)) return false;
+        if (f.down && !r.takedown_planned) return false;
+        return true;
+      }
+
+      // Tabulator 5.4 only takes a fixed placeholder element, so its content follows the filter state
+      var routeFilterPlaceholder = document.createElement('div');
+      routeFilterPlaceholder.className = 'p-3 text-center';
+
+      function updateRouteFilterPlaceholder(){
+        if (!activeRouteFilterCount()) { routeFilterPlaceholder.innerHTML = ''; return; }
+        routeFilterPlaceholder.innerHTML = '<div class="mb-2">' + escapeSectorHtml(filterText('route_filter_no_results')) + '</div>' +
+          '<button type="button" class="btn btn-sm btn-outline-secondary" data-act="clear-route-filters">' +
+          escapeSectorHtml(filterText('route_filter_clear')) + '</button>';
+      }
+      routeFilterPlaceholder.addEventListener('click', function(e){
+        if (e.target.closest('[data-act="clear-route-filters"]')) clearRouteFilters();
       });
 
-      document.getElementById('recentFilterToggle').addEventListener('change', function(e){
-        if (!table) return;
-        if (e.target.checked) table.addFilter(isRecentRoute);
-        else table.removeFilter(isRecentRoute);
+      function applyRouteFilters(){
+        if (!table || !routesTableConfig.filters) return;
+        updateRouteFilterPlaceholder();
+        if (activeRouteFilterCount()) table.setFilter(routeMatchesFilters);
+        else table.clearFilter();
+        writeRouteFiltersToUrl();
+        var count = activeRouteFilterCount();
+        var badge = document.getElementById('routeFilterCount');
+        badge.textContent = count;
+        badge.style.display = count ? '' : 'none';
+        document.getElementById('routeFilterBtn').classList.toggle('active', count > 0);
+        document.getElementById('routeFilterShown').textContent =
+          table.getDataCount('active') + ' / ' + table.getDataCount() + ' ' + filterText('route_filter_shown');
+      }
+
+      function clearRouteFilters(){
+        routeFilters = emptyRouteFilters();
+        applyRouteFilters();
+        renderRouteFilterDialog();
+      }
+
+      function renderRouteFilterDialog(){
+        var f = routeFilters;
+        var esc = escapeSectorHtml;
+        var section = (title, html) => `<div class="mb-3"><div class="fw-bold mb-1">${esc(title)}</div>${html}</div>`;
+        var chip = (name, id, value, label, checked, type) =>
+          `<input class="btn-check" type="${type || 'checkbox'}" name="rf-${name}" id="${id}" value="${esc(value)}" data-f="${name}" autocomplete="off"${checked ? ' checked' : ''}>` +
+          `<label class="btn btn-sm skala-filter-btn" for="${id}">${label}</label>`;
+        var chips = html => `<div class="d-flex flex-wrap gap-1">${html}</div>`;
+        var html = '';
+
+        var grades = filterGradeOptions();
+        if (grades.length){
+          var select = (key, labelKey) => `<label class="d-flex align-items-center gap-2">${esc(filterText(labelKey))}` +
+            `<select class="form-select form-select-sm" data-f="${key}"><option value="">${esc(filterText('route_filter_any'))}</option>` +
+            grades.map(g => `<option value="${esc(g)}"${f[key] === g ? ' selected' : ''}>${esc(g)}</option>`).join('') + '</select></label>';
+          html += section(filterText('grade'), `<div class="d-flex gap-3">${select('gmin', 'route_filter_grade_from')}${select('gmax', 'route_filter_grade_to')}</div>`);
+        }
+
+        if ((routes || []).some(r => Number(r.rating_count || 0) > 0) || f.stars)
+          html += section(filterText('route_filter_min_rating'), chips([0, 1, 2, 3].map(n =>
+            chip('stars', 'rf-stars-' + n, n, n ? '★'.repeat(n) : esc(filterText('route_filter_any')), f.stars === n, 'radio')).join('')));
+
+        var days = FILTER_DAYS.includes(f.newDays) || !f.newDays ? FILTER_DAYS : [...FILTER_DAYS, f.newDays].sort((a, b) => a - b);
+        if ((routes || []).some(r => isRecentRoute(r, FILTER_MAX_DAYS)) || f.newDays)
+          html += section(filterText('route_filter_added'), chips([0, ...days].map(n =>
+            chip('new', 'rf-new-' + n, n, n ? n + ' ' + esc(filterText('route_filter_days')) : esc(filterText('route_filter_any')), f.newDays === n, 'radio')).join('')));
+
+        if ((routes || []).some(r => r.takedown_planned) || f.down)
+          html += `<div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="rf-down" data-f="down"${f.down ? ' checked' : ''}>` +
+            `<label class="form-check-label" for="rf-down"><i class="bi bi-arrow-bar-down"></i> ${esc(filterText('route_takedown_filter'))}</label></div>`;
+
+        var lines = filterLineOptions();
+        if (lines.length) html += section(filterText('line'), chips(lines.map((l, i) =>
+          chip('line', 'rf-line-' + i, l, esc(l), f.line.includes(l))).join('')));
+
+        var sectors = filterSectorOptions();
+        if (sectors.length) html += section(filterText('sector'), chips(sectors.map((s, i) =>
+          chip('sector', 'rf-sector-' + i, s.id, esc(s.name), f.sector.includes(s.id))).join('')));
+
+        document.getElementById('routeFilterBody').innerHTML = html;
+      }
+
+      document.getElementById('routeFilterBody').addEventListener('change', function(e){
+        var el = e.target, key = el.dataset.f, f = routeFilters;
+        if (!key) return;
+        if (key === 'sector' || key === 'line')
+          f[key] = [...this.querySelectorAll(`input[data-f="${key}"]:checked`)].map(i => i.value);
+        else if (key === 'gmin' || key === 'gmax') f[key] = el.value;
+        else if (key === 'stars') f.stars = Number(el.value);
+        else if (key === 'new') f.newDays = Number(el.value);
+        else if (key === 'down') f.down = el.checked;
+        applyRouteFilters();
       });
+
+      document.getElementById('routeFilterBtn').addEventListener('click', function(){
+        if (!table) return;
+        renderRouteFilterDialog();
+        routeFilterModal = routeFilterModal || new bootstrap.Modal(document.getElementById('routeFilterModal'));
+        routeFilterModal.show();
+      });
+
+      document.getElementById('routeFilterClearBtn').addEventListener('click', clearRouteFilters);
 
       function renderTabulatorTable(routesA)
       {
@@ -1026,9 +1236,9 @@
               return html;
            }
           },
-          {title: "{{ reference_data['current_language'].route_opened_date}}", field: "opendate", "responsive": 0, minWidth:10},
+          {title: "{{ reference_data['current_language'].route_opened_date}}", field: "opendate", "responsive": 2 , minWidth:10},
           
-          {title: "{{ reference_data['current_language'].route_name }}", field: "name", "responsive": 0 , minWidth:10,
+          {title: "{{ reference_data['current_language'].route_name }}", field: "name", "responsive": 2 , minWidth:10,
             formatter:function(cell){
                 var name = escapeSectorHtml(cell.getValue());
                 return cell.getRow().getData().takedown_planned ? name + ' ' + takedownBadgeHtml() : name;
@@ -1083,6 +1293,7 @@
                 {column: "line", dir: "asc"}
             ],
             layout:"fitDataStretch",
+            placeholder: routeFilterPlaceholder,
             //layout: "fitDataFill",
             //layout: "fitColumns",
             movableRows: false,
@@ -1136,7 +1347,6 @@
           }*/
 
         printTable = document.getElementById("print-table");
-        updateRouteFilterVisibility();
         if (printTable !== null)
         {
             printTable.addEventListener("click", function(){
@@ -1146,6 +1356,11 @@
         
 
         table.on("tableBuilt", function(){
+            // filters first, so a shared ?route= link opens on top of the filtered view
+            if (routesTableConfig.filters) {
+                routeFilters = readRouteFiltersFromUrl();
+                applyRouteFilters();
+            }
             openRouteFromUrl();
             table.on("dataSorting", function(sorters){
             //sorters - an array of the sorters currently applied
@@ -1235,8 +1450,9 @@
             table.updateOrAddData(routes).then(() => {
                 table.getRows().forEach(row => row.reformat());
                 refreshGroupHeaders(table.getGroups());
+                // an edited route may now match (or stop matching) the filters
+                applyRouteFilters();
             });
-            updateRouteFilterVisibility();
         }
 
 

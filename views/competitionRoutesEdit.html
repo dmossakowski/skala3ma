@@ -29,7 +29,8 @@
                  border: 1.5px solid var(--bs-danger, #dc3545); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
   .ce-line { min-width: 3.2rem; font-size: 1.6rem; font-weight: 700; line-height: 1; white-space: nowrap; }
   .ce-toolbar { position: sticky; top: 0; z-index: 10; background: var(--bs-body-bg, #fff); }
-  .ce-footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--bs-body-bg, #fff);
+  /* sits on top of the mobile bottom nav (its height is measured into --ce-nav-h) */
+  .ce-footer { position: fixed; left: 0; right: 0; bottom: var(--ce-nav-h, 0px); z-index: 20; background: var(--bs-body-bg, #fff);
                border-top: 1px solid rgba(0,0,0,.1); box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
   .ce-missing { background-color: var(--bs-orange, #fd7e14); color: #fff; }
 </style>
@@ -274,6 +275,13 @@
     bootstrap.Modal.getOrCreateInstance($('conflictModal')).hide();
     save(true);
   });
+
+  const mobileNav = document.querySelector('.mobile-bottom-nav');
+  const syncNavHeight = () =>
+    document.documentElement.style.setProperty('--ce-nav-h', (mobileNav ? mobileNav.offsetHeight : 0) + 'px');
+  if (mobileNav && window.ResizeObserver) new ResizeObserver(syncNavHeight).observe(mobileNav);
+  window.addEventListener('resize', syncNavHeight);
+  syncNavHeight();
 
   render();
 })();

@@ -612,5 +612,6 @@ window.RouteEditor = (function () {
   return {
     init(options) { cfg = { ...cfg, ...options }; },
     open, toggleRemoved, swatch,
+    GRADES,
   };
 })();

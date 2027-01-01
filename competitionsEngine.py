@@ -43,7 +43,7 @@ from src.Gym import Gym
 
 sql_lock = RLock()
 from flask import Flask, redirect, url_for, session, request, render_template, send_file, jsonify, Response, \
-    stream_with_context, copy_current_request_context
+    stream_with_context, copy_current_request_context, g, has_request_context
 
 from functools import lru_cache
 import logging
@@ -303,13 +303,42 @@ categories = {0:"Category 0",
               2: "Category 2"}
 
 
-reference_data = { "categories":categories,# "categories_ado":categories_ado,
+class _ReferenceData(dict):
+    """Shared reference data where 'current_language' is stored per request (flask.g).
+
+    The module-level dict is shared by all concurrent requests (gevent workers), so a
+    process-wide 'current_language' let one user's request render in another user's language.
+    Outside a request context the process-wide default is used.
+    """
+    _PER_REQUEST_KEY = 'current_language'
+
+    def __getitem__(self, key):
+        if key == self._PER_REQUEST_KEY and has_request_context():
+            value = g.get('current_language')
+            if value is not None:
+                return value
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def __setitem__(self, key, value):
+        if key == self._PER_REQUEST_KEY and has_request_context():
+            g.current_language = value
+            return
+        super().__setitem__(key, value)
+
+
+reference_data = _ReferenceData({ "categories":categories,# "categories_ado":categories_ado,
                    "clubs":clubs, "competition_status": competition_status, "colors_fr":colors,
                   "supported_languages":supported_languages, "route_finish_status": activities_db.route_finish_status,
                   "competition_types":competition_types, "gym_status":gym_status,
                   "registration_modes": registration_modes,
                   "audiences": list(audiences),
-                  "calc_types": creatable_calc_types}
+                  "calc_types": creatable_calc_types})
 
 
 from src.email_sender import EmailSender

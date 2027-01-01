@@ -476,9 +476,29 @@ function getColorSVG(color1, color2, colorModifier, grade='', width='90px', heig
 
 
 
+// Mirrors the chosen language into a cookie the server prefers over the session, so
+// server-rendered text (e.g. table headers) uses the same language as client-translated text.
+function rememberLanguage(language) {
+    if (language) {
+        document.cookie = 'language=' + encodeURIComponent(language) + '; path=/; max-age=31536000; SameSite=Lax';
+    }
+}
+
 function reloadTranslations() {
     const storedLanguage = localStorage.getItem('translations-language');
-    loadLanguagePack(storedLanguage || 'fr_FR', false)
+    const serverLanguage = window.SERVER_LANGUAGE || null;
+    rememberLanguage(storedLanguage);
+    // Page was rendered in another language (e.g. cookie not set yet): reload once so both match.
+    if (storedLanguage && serverLanguage && storedLanguage !== serverLanguage
+            && sessionStorage.getItem('language-resync') !== storedLanguage) {
+        sessionStorage.setItem('language-resync', storedLanguage);
+        window.location.reload();
+        return;
+    }
+    if (!storedLanguage || !serverLanguage || storedLanguage === serverLanguage) {
+        sessionStorage.removeItem('language-resync');
+    }
+    loadLanguagePack(storedLanguage || serverLanguage || 'fr_FR', false);
 }
 
 // Function to load the language pack
@@ -511,6 +531,7 @@ function loadLanguagePack(language = 'fr_FR', force = false) {
                     localStorage.setItem('translations', JSON.stringify(data));
                     localStorage.setItem('translations-timestamp', new Date().toISOString());
                     localStorage.setItem('translations-language', language);
+                    rememberLanguage(language);
                     replaceTranslations('loadLanguagePack forced fetch');
                     resolve();
                 })
@@ -534,6 +555,7 @@ function loadLanguagePack(language = 'fr_FR', force = false) {
                             localStorage.setItem('translations', JSON.stringify(data));
                             localStorage.setItem('translations-timestamp', new Date().toISOString());
                             localStorage.setItem('translations-language', language);
+                            rememberLanguage(language);
                             replaceTranslations('loadLanguagePack fallback fetch');
                         })
                         .catch(err => console.error('Fallback fetch failed:', err))
@@ -548,6 +570,7 @@ function loadLanguagePack(language = 'fr_FR', force = false) {
                         localStorage.setItem('translations', JSON.stringify(data));
                         localStorage.setItem('translations-timestamp', new Date().toISOString());
                         localStorage.setItem('translations-language', language);
+                        rememberLanguage(language);
                         replaceTranslations('loadLanguagePack invalid cache refetch');
                         resolve();
                     })

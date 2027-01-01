@@ -182,6 +182,11 @@ class Activity1(BaseModel):
 @skala_api_app.before_request
 def x(*args, **kwargs):
     #logging.debug('api before request '+str(session.get('language'))+ ' accepted languages='+str(request.accept_languages))
+    # The 'language' cookie is set by the client when the user picks a language; it wins over the
+    # session because stale concurrent requests can write an old session cookie back.
+    cookie_language = request.cookies.get('language')
+    if cookie_language in competitionsEngine.supported_languages and session.get('language') != cookie_language:
+        session['language'] = cookie_language
     if not session.get('language'):
         #kk = competitionsEngine.supported_languages.keys()
         language = request.accept_languages.best_match(competitionsEngine.supported_languages.keys())
@@ -198,7 +203,8 @@ def x(*args, **kwargs):
 def set_language(language=None):
     if language is None:
         language = 'fr_FR'
-    session['language'] = language
+    if session.get('language') != language:
+        session['language'] = language
     #logging.debug('api setting language requested to '+str(language))
     langpack = competitionsEngine.reference_data['languages'].get(language)
     if langpack is None:
